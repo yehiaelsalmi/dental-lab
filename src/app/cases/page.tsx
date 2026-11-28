@@ -26,9 +26,11 @@ const DEFAULT_SORT: SortKey = "newest";
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; sort?: string; error?: string; ceramist?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; sort?: string; error?: string; ceramist?: string; arch?: string }>;
 }) {
-  const { status: statusParam, q, sort: sortParam, error, ceramist: ceramistParam } = await searchParams;
+  const { status: statusParam, q, sort: sortParam, error, ceramist: ceramistParam, arch } = await searchParams;
+  // Only cases ticked "Full arch" on the case form.
+  const fullArchOnly = arch === "full";
   const query = (q ?? "").trim();
   const sort: SortKey = SORT_OPTIONS.some((o) => o.value === sortParam)
     ? (sortParam as SortKey)
@@ -63,7 +65,9 @@ export default async function CasesPage({
   // Matches anywhere in the patient or doctor name, ignoring case.
   const needle = query.toLowerCase();
   const matchingCases = cases.filter(
-    (c) => !needle || c.patientName.toLowerCase().includes(needle) || c.doctor.name.toLowerCase().includes(needle)
+    (c) =>
+      (!needle || c.patientName.toLowerCase().includes(needle) || c.doctor.name.toLowerCase().includes(needle)) &&
+      (!fullArchOnly || c.fullArch)
   );
 
   const counts: Record<string, number> = Object.fromEntries(
@@ -134,11 +138,12 @@ export default async function CasesPage({
   const alertCount = visibleCases.filter((c) => alerts.get(c.id)).length;
 
   const currentView = activeStatus ?? (statusParam === "ALL" ? "ALL" : null);
-  const withParams = (params: { status?: string | null; q?: string }) => {
+  const withParams = (params: { status?: string | null; q?: string; fullArch?: boolean }) => {
     const search = new URLSearchParams();
     if (params.status) search.set("status", params.status);
     if (params.q) search.set("q", params.q);
     if (sort !== DEFAULT_SORT) search.set("sort", sort);
+    if (params.fullArch ?? fullArchOnly) search.set("arch", "full");
     const qs = search.toString();
     return qs ? `/cases?${qs}` : "/cases";
   };
@@ -177,6 +182,7 @@ export default async function CasesPage({
 
       <form action="/cases" className="mb-4 flex flex-col gap-2 sm:flex-row">
         {currentView && <input type="hidden" name="status" value={currentView} />}
+        {fullArchOnly && <input type="hidden" name="arch" value="full" />}
         <div className="flex flex-1 gap-2">
           <div className="relative flex-1">
             <Search
@@ -228,6 +234,22 @@ export default async function CasesPage({
           className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         />
       </form>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Link
+          href={withParams({ status: currentView, q: query, fullArch: !fullArchOnly })}
+          aria-pressed={fullArchOnly}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+            fullArchOnly
+              ? "border-amber-500 bg-amber-50 text-amber-800"
+              : "border-slate-300 bg-white text-slate-600 hover:border-amber-400 hover:text-slate-900"
+          }`}
+        >
+          <Layers size={15} className={fullArchOnly ? "text-amber-600" : "text-slate-400"} />
+          Full arch only
+          {fullArchOnly && <X size={14} className="text-amber-700" />}
+        </Link>
+      </div>
 
       <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {!hiddenCards.has("ACTIVE") && (
