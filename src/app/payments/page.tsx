@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { STAFF_PAYMENT_KINDS, doctorBalances, formatPaidAt, staffBalances, type StaffPaymentKind } from "@/lib/payments";
 import { currentMonthKey, isMonthKey, monthLabel, monthStart, nextMonthStart } from "@/lib/overheads";
 import { getMoneyStart, notBeforeStart } from "@/lib/moneyStart";
+import { earningsOnCase } from "@/lib/earnings";
 import { BalanceText } from "./ui";
 
 function shiftMonth(key: string, by: number) {
@@ -273,22 +274,34 @@ async function DoctorsMonth({ month }: { month: string }) {
 // their overall balance.
 async function TeamMonth({ month }: { month: string }) {
   const range = { gte: notBeforeStart(monthStart(month), await getMoneyStart()), lt: nextMonthStart(month) };
-  const [balances, payments] = await Promise.all([
+  const [balances, payments, delivered] = await Promise.all([
     staffBalances(),
     prisma.staffPayment.findMany({ where: { paidAt: range }, include: { user: { select: { name: true } } }, orderBy: { paidAt: "asc" } }),
+    // What the team earned this month: their fees on cases delivered in it.
+    prisma.case.findMany({ where: { status: "DELIVERED", deliveredAt: range }, include: { assignments: { include: { role: true } } } }),
   ]);
   const rows = balances
     .map((u) => {
       const mine = payments.filter((p) => p.userId === u.id);
       const sum = (kind: StaffPaymentKind) => mine.filter((p) => p.kind === kind).reduce((s, p) => s + p.amount, 0);
-      return { ...u, monthFees: sum("FEES"), monthOther: sum("SALARY") };
+      const items = delivered.flatMap((c) => earningsOnCase(c, u.id));
+      return {
+        ...u,
+        monthEarned: items.reduce((s, i) => s + (i.amount ?? 0), 0),
+        monthCases: delivered.filter((c) => earningsOnCase(c, u.id).length > 0).length,
+        monthFees: sum("FEES"),
+        monthOther: sum("SALARY"),
+      };
     })
-    .filter((u) => u.monthFees + u.monthOther > 0);
+    .filter((u) => u.monthEarned + u.monthFees + u.monthOther > 0 || u.monthCases > 0)
+    .sort((a, b) => b.monthEarned - a.monthEarned);
+  const totalEarned = rows.reduce((s, u) => s + u.monthEarned, 0);
   const totalFees = rows.reduce((s, u) => s + u.monthFees, 0);
   const totalOther = rows.reduce((s, u) => s + u.monthOther, 0);
   return (
     <>
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MonthStat label={`Earned in ${monthLabel(month)}`} value={totalEarned} hint={`fees on ${delivered.length} delivered case${delivered.length === 1 ? "" : "s"}`} />
         <MonthStat label="Paid toward case fees" value={totalFees} />
         <MonthStat label="Salary / other" value={totalOther} />
         <MonthStat
@@ -303,9 +316,10 @@ async function TeamMonth({ month }: { month: string }) {
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className={TH}>Person</th>
-              <th className={`${TH} text-right`}>Toward fees</th>
+              <th className={`${TH} text-right`}>Earned this month</th>
+              <th className={`${TH} text-right`}>Paid toward fees</th>
               <th className={`${TH} text-right`}>Salary / other</th>
-              <th className={`${TH} text-right`}>Total</th>
+              <th className={`${TH} text-right`}>Total paid</th>
               <th className={`${TH} text-right`}>Overall balance</th>
             </tr>
           </thead>
@@ -318,6 +332,12 @@ async function TeamMonth({ month }: { month: string }) {
                   </Link>
                   <span className="ml-2 text-xs text-slate-400">{u.role}</span>
                 </td>
+                <td className="px-4 py-3 text-right">
+                  <span className="font-medium text-slate-900">{formatEGP(u.monthEarned)}</span>
+                  <span className="block text-xs text-slate-400">
+                    {u.monthCases} case{u.monthCases === 1 ? "" : "s"}
+                  </span>
+                </td>
                 <td className="px-4 py-3 text-right text-slate-800">{formatEGP(u.monthFees)}</td>
                 <td className="px-4 py-3 text-right text-slate-800">{formatEGP(u.monthOther)}</td>
                 <td className="px-4 py-3 text-right font-medium text-slate-900">{formatEGP(u.monthFees + u.monthOther)}</td>
@@ -328,8 +348,8 @@ async function TeamMonth({ month }: { month: string }) {
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                  No payments to the team this month.
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                  Nothing earned or paid this month.
                 </td>
               </tr>
             )}
