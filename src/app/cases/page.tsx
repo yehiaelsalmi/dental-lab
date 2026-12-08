@@ -26,9 +26,9 @@ const DEFAULT_SORT: SortKey = "newest";
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; sort?: string; error?: string; ceramist?: string; arch?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; sort?: string; error?: string; ceramist?: string; arch?: string; material?: string }>;
 }) {
-  const { status: statusParam, q, sort: sortParam, error, ceramist: ceramistParam, arch } = await searchParams;
+  const { status: statusParam, q, sort: sortParam, error, ceramist: ceramistParam, arch, material: materialParam } = await searchParams;
   // Only cases ticked "Full arch" on the case form.
   const fullArchOnly = arch === "full";
   const query = (q ?? "").trim();
@@ -57,7 +57,7 @@ export default async function CasesPage({
       doctor: true,
       ceramist: { select: { id: true, name: true } },
       problems: { where: { solvedAt: null }, select: { id: true } },
-      materials: { orderBy: { createdAt: "asc" }, select: { units: true, material: { select: { name: true } } } },
+      materials: { orderBy: { createdAt: "asc" }, select: { units: true, materialId: true, material: { select: { name: true } } } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -65,10 +65,16 @@ export default async function CasesPage({
 
   // Matches anywhere in the patient or doctor name, ignoring case.
   const needle = query.toLowerCase();
+  // Materials used on the cases this person can see, for the filter.
+  const materialOptions = [
+    ...new Map(cases.flatMap((c) => c.materials.map((m) => [m.materialId, m.material.name] as const))),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
+  const materialFilter = materialOptions.some(([id]) => id === materialParam) ? materialParam! : "";
   const matchingCases = cases.filter(
     (c) =>
       (!needle || c.patientName.toLowerCase().includes(needle) || c.doctor.name.toLowerCase().includes(needle)) &&
-      (!fullArchOnly || c.fullArch)
+      (!fullArchOnly || c.fullArch) &&
+      (!materialFilter || c.materials.some((m) => m.materialId === materialFilter))
   );
 
   const counts: Record<string, number> = Object.fromEntries(
@@ -145,6 +151,7 @@ export default async function CasesPage({
     if (params.q) search.set("q", params.q);
     if (sort !== DEFAULT_SORT) search.set("sort", sort);
     if (params.fullArch ?? fullArchOnly) search.set("arch", "full");
+    if (materialFilter) search.set("material", materialFilter);
     const qs = search.toString();
     return qs ? `/cases?${qs}` : "/cases";
   };
@@ -224,6 +231,15 @@ export default async function CasesPage({
               ...ceramistOptions.map(([id, name]) => ({ value: id, label: name })),
               { value: "none", label: "No ceramist yet" },
             ]}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+          />
+        )}
+        {materialOptions.length > 0 && (
+          <AutoSubmitSelect
+            name="material"
+            label="Filter by material"
+            defaultValue={materialFilter}
+            options={[{ value: "", label: "All materials" }, ...materialOptions.map(([id, name]) => ({ value: id, label: name }))]}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
         )}

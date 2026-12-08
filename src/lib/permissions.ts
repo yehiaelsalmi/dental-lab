@@ -78,6 +78,8 @@ export const LAB_LEADER_KEY = "LAB_LEADER";
 export const MATCHING_ROLE_KEY = "MATCHING";
 // The Milling role: its people earn each material's milling fee per unit.
 export const MILLING_ROLE_KEY = "MILLING";
+// The I-Bar designer role: its people earn each material's ibar fee per unit.
+export const IBAR_ROLE_KEY = "IBAR";
 
 export type RolePreset = {
   id: string;

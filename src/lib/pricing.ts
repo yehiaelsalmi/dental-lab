@@ -37,6 +37,10 @@ export function matchingFeeFor(lines: PricedLine[]): number | null {
   return sumRate(lines, (l) => l.material.matchingFeePerUnit);
 }
 
+export function ibarFeeFor(lines: PricedLine[]): number | null {
+  return sumRate(lines, (l) => l.material.ibarFeePerUnit);
+}
+
 export function millingFeeFor(lines: PricedLine[]): number | null {
   return sumRate(lines, (l) => l.material.millingFeePerUnit);
 }

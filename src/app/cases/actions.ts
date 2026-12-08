@@ -47,8 +47,8 @@ import {
   type CaseStatus,
   type ReviewDecision,
 } from "@/lib/constants";
-import { ceramistFeeFor, computeCasePricing, designerFeeFor, matchingFeeFor, millingFeeFor } from "@/lib/pricing";
-import { MATCHING_ROLE_KEY, MILLING_ROLE_KEY } from "@/lib/permissions";
+import { ceramistFeeFor, computeCasePricing, designerFeeFor, ibarFeeFor, matchingFeeFor, millingFeeFor } from "@/lib/pricing";
+import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY } from "@/lib/permissions";
 import {
   linesKey,
   parseLineInputs,
@@ -672,14 +672,17 @@ export async function assignRolePerson(caseId: string, roleId: string, userId: s
         throw new Error(`That person doesn't have the ${role.name} role.`);
       }
       const units = (caseRecord.unitsUpper ?? 0) + (caseRecord.unitsLower ?? 0);
-      // Matching and milling are paid per material (Pricing page), like
-      // designers and ceramists; other roles use the role's own fee per unit.
+      // Matching, milling and I-Bar design are paid per material (Pricing
+      // page), like designers and ceramists; other roles use the role's own
+      // fee per unit.
       const fee =
         role.key === MATCHING_ROLE_KEY
           ? matchingFeeFor(await pricedLinesForCase(caseId))
           : role.key === MILLING_ROLE_KEY
             ? millingFeeFor(await pricedLinesForCase(caseId))
-            : role.feePerUnit != null
+            : role.key === IBAR_ROLE_KEY
+              ? ibarFeeFor(await pricedLinesForCase(caseId))
+              : role.feePerUnit != null
             ? role.feePerUnit * units
             : null;
       await prisma.caseAssignment.upsert({
