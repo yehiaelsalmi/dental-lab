@@ -103,7 +103,11 @@ async function casesFor(userIds: string[]) {
         { assignments: { some: { userId: { in: userIds } } } },
       ],
     },
-    include: { ...caseInclude, doctor: true },
+    include: {
+      ...caseInclude,
+      doctor: true,
+      materials: { orderBy: { createdAt: "asc" }, select: { units: true, material: { select: { name: true } } } },
+    },
     orderBy: { entryDate: "desc" },
   });
 }

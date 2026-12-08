@@ -14,6 +14,8 @@ import {
   todayKey,
 } from "@/lib/payments";
 import { StatusBadge } from "@/components/StatusBadge";
+import { PrintButton } from "@/components/PrintButton";
+import { formatDate } from "@/lib/dates";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 import { DateField } from "@/components/DateField";
 import { addStaffPayment, deleteStaffPayment } from "../../actions";
@@ -42,9 +44,33 @@ export default async function StaffPaymentsPage({
     getLabSettings(),
   ]);
 
+  // One row per piece of work; units and materials come from the case.
+  const rows = earnings.flatMap(({ c, items }) =>
+    items.map((item) => ({
+      c,
+      item,
+      units: (c.unitsUpper ?? 0) + (c.unitsLower ?? 0),
+      materials: [...new Set(c.materials.map((m) => m.material.name))].join(", "),
+    }))
+  );
+  const totals = (done: boolean) => {
+    const list = rows.filter((r) => r.item.done === done);
+    return {
+      cases: new Set(list.map((r) => r.c.id)).size,
+      // Units counted once per case, even if the person did two jobs on it.
+      units: [...new Map(list.map((r) => [r.c.id, r.units])).values()].reduce((a, b) => a + b, 0),
+      amount: list.reduce((a, r) => a + (r.item.amount ?? 0), 0),
+    };
+  };
+  const delivered = totals(true);
+  const pending = totals(false);
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-      <Link href="/payments?tab=team" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
+      <p className="mb-2 hidden text-xs text-slate-500 print:block">
+        {lab.name} · printed {formatDate(new Date())}
+      </p>
+      <Link href="/payments?tab=team" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden">
         <ArrowLeft size={15} />
         Payments
       </Link>
@@ -53,7 +79,9 @@ export default async function StaffPaymentsPage({
         {summary.role}
         {person?.baseSalary ? ` · base salary ${formatEGP(person.baseSalary)} / month` : ""}
       </p>
-      <Notice {...await searchParams} />
+      <div className="print:hidden">
+        <Notice {...await searchParams} />
+      </div>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Earned (done)" hint={summary.pending > 0 ? `${formatEGP(summary.pending)} more in progress` : undefined}>
@@ -66,7 +94,7 @@ export default async function StaffPaymentsPage({
         <Stat label="Salary / other paid">{formatEGP(summary.paidOther)}</Stat>
       </div>
 
-      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 print:hidden">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Add a payment</h2>
         <form action={addStaffPayment} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_auto] lg:items-end [&_input]:w-full [&_input]:min-w-0 [&_select]:w-full [&_select]:min-w-0">
           <input type="hidden" name="userId" value={userId} />
@@ -111,7 +139,7 @@ export default async function StaffPaymentsPage({
         </form>
       </section>
 
-      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 print:hidden">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Payments</h2>
         {payments.length === 0 ? (
           <p className="text-sm text-slate-400">No payments yet.</p>
@@ -146,31 +174,83 @@ export default async function StaffPaymentsPage({
         )}
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-3 text-sm font-semibold text-slate-900">Earnings on cases</h2>
-        {earnings.length === 0 ? (
+      <section className="rounded-xl border border-slate-200 bg-white p-5 print:border-0 print:p-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-slate-900">Earnings on cases</h2>
+          {rows.length > 0 && <PrintButton />}
+        </div>
+        {rows.length === 0 ? (
           <p className="text-sm text-slate-400">No case earnings.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-slate-100 text-sm">
-            {earnings.flatMap(({ c, items }) =>
-              items.map((item) => (
-                <li key={`${c.id}-${item.label}`} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                    <Link href={`/cases/${c.id}`} className="font-medium text-slate-800 hover:text-brand">
-                      {c.patientName}
-                    </Link>
-                    <span className="text-xs text-slate-500">
-                      {item.label} · {c.doctor.name}
-                    </span>
-                    <StatusBadge status={c.status} />
-                  </div>
-                  <span className={item.done ? "text-slate-900" : "text-slate-400"}>
-                    {formatEGP(item.amount)} {item.done ? "" : "(pending)"}
-                  </span>
-                </li>
-              ))
-            )}
-          </ul>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm print:min-w-0 print:text-[11px]">
+              <thead className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Patient</th>
+                  <th className="py-2 pr-3 font-medium">Doctor</th>
+                  <th className="py-2 pr-3 font-medium">Work</th>
+                  <th className="py-2 pr-3 font-medium">Material</th>
+                  <th className="py-2 pr-3 text-right font-medium">Units</th>
+                  <th className="py-2 pr-3 font-medium">
+                    <span className="print:hidden">Status</span>
+                    <span className="hidden print:inline">Date</span>
+                  </th>
+                  <th className="py-2 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map(({ c, item, units, materials }) => (
+                  <tr key={`${c.id}-${item.label}`} className="break-inside-avoid">
+                    <td className="py-2 pr-3">
+                      <Link href={`/cases/${c.id}`} className="font-medium text-slate-800 hover:text-brand">
+                        {c.patientName}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-3 text-slate-600">{c.doctor.name}</td>
+                    <td className="py-2 pr-3 text-slate-600">{item.label}</td>
+                    <td className="py-2 pr-3 text-slate-600">{materials || "-"}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-slate-800">{units || "-"}</td>
+                    <td className="py-2 pr-3">
+                      {c.status === "DELIVERED" ? (
+                        <span className="text-slate-600">
+                          <span className="print:hidden">Delivered </span>
+                          {c.deliveredAt ? formatDate(c.deliveredAt) : ""}
+                        </span>
+                      ) : (
+                        <StatusBadge status={c.status} />
+                      )}
+                    </td>
+                    <td className={`py-2 text-right tabular-nums ${item.done ? "text-slate-900" : "text-slate-400"}`}>
+                      {formatEGP(item.amount)}
+                      {item.done ? "" : " (pending)"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-300">
+                <tr className="font-semibold text-slate-900">
+                  <td className="py-2.5 pr-3" colSpan={4}>
+                    <span className="print:hidden">Delivered: </span>
+                    <span className="hidden print:inline">Total: </span>
+                    {delivered.cases} case{delivered.cases === 1 ? "" : "s"}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums">{delivered.units}</td>
+                  <td className="py-2.5 pr-3" />
+                  <td className="py-2.5 text-right tabular-nums">{formatEGP(delivered.amount)}</td>
+                </tr>
+                {pending.cases > 0 && (
+                  <tr className="text-slate-500">
+                    <td className="pb-2 pr-3" colSpan={4}>
+                      Still in progress: {pending.cases} case{pending.cases === 1 ? "" : "s"}
+                    </td>
+                    <td className="pb-2 pr-3 text-right tabular-nums">{pending.units}</td>
+                    <td className="pb-2 pr-3" />
+                    <td className="pb-2 text-right tabular-nums">{formatEGP(pending.amount)}</td>
+                  </tr>
+                )}
+              </tfoot>
+            </table>
+          </div>
         )}
       </section>
     </div>
