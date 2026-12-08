@@ -155,5 +155,10 @@ export async function staffCaseEarnings(userId: string) {
   const cases = await casesFor([userId]);
   return cases
     .map((c) => ({ c, items: earningsOnCase(c, userId) }))
-    .filter((r) => r.items.length > 0);
+    .filter((r) => r.items.length > 0)
+    .sort((a, b) => {
+      const da = a.c.status === "DELIVERED" ? (a.c.deliveredAt?.getTime() ?? 0) : -1;
+      const db = b.c.status === "DELIVERED" ? (b.c.deliveredAt?.getTime() ?? 0) : -1;
+      return db - da; // delivered first, newest delivery on top; others keep their order
+    });
 }

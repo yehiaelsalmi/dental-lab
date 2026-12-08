@@ -57,6 +57,7 @@ export default async function CasesPage({
       doctor: true,
       ceramist: { select: { id: true, name: true } },
       problems: { where: { solvedAt: null }, select: { id: true } },
+      materials: { orderBy: { createdAt: "asc" }, select: { units: true, material: { select: { name: true } } } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -376,6 +377,13 @@ export default async function CasesPage({
                   <StatusBadge status={c.status} />
                 </div>
                 <p className="mt-1 text-sm text-slate-500">{c.doctor.name}</p>
+                {(materialNames(c) || totalUnits(c) > 0) && (
+                  <p className="mt-0.5 text-sm text-slate-600">
+                    {materialNames(c)}
+                    {materialNames(c) && totalUnits(c) > 0 ? " · " : ""}
+                    {totalUnits(c) > 0 ? `${totalUnits(c)} unit${totalUnits(c) === 1 ? "" : "s"}` : ""}
+                  </p>
+                )}
               {c.needsPhotogrammetry && <PhotogrammetryTag done={!!c.photogrammetryDoneAt} />}
               {c.problems.length > 0 && <ProblemTag count={c.problems.length} />}
               {c.fullArch && <FullArchTag />}
@@ -406,6 +414,8 @@ export default async function CasesPage({
             <tr>
               <th className="px-5 py-3 font-medium">Patient</th>
               <th className="px-5 py-3 font-medium">Doctor</th>
+              <th className="px-5 py-3 font-medium">Material</th>
+              <th className="px-5 py-3 text-right font-medium">Units</th>
               <th className="px-5 py-3 font-medium">{showCeramist ? "Ceramist" : "Designer"}</th>
               <th className="px-5 py-3 font-medium">Due</th>
               <th className="px-5 py-3 font-medium">Status</th>
@@ -445,6 +455,10 @@ export default async function CasesPage({
                     <PhotogrammetryTag done={!!c.photogrammetryDoneAt} />
                   )}
                 </td>
+                  <td className="px-5 py-4 text-slate-600">{materialNames(c) || <span className="text-slate-300">-</span>}</td>
+                  <td className="whitespace-nowrap px-5 py-4 text-right">
+                    <UnitsCell upper={c.unitsUpper} lower={c.unitsLower} />
+                  </td>
                   <td className="px-5 py-4 text-slate-500">
                     {(showCeramist ? c.ceramist : isBeforeIbar(c) ? c.firstDesigner : c.assignedDesigner)?.name ?? (
                       <span className="text-slate-300">Unassigned</span>
@@ -462,7 +476,7 @@ export default async function CasesPage({
             {visibleCases.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={7}
                   className="px-5 py-16 text-center text-slate-400"
                 >
                   <Inbox className="mx-auto mb-3 text-slate-300" size={28} />
@@ -490,6 +504,30 @@ function PhotogrammetryTag({ done }: { done: boolean }) {
     >
       {done ? "Photogrammetry done" : "Photogrammetry pending"}
     </span>
+  );
+}
+
+// The case's materials, each named once (e.g. "Zirconia, PMMA").
+function materialNames(c: { materials: { material: { name: string } }[] }): string {
+  return [...new Set(c.materials.map((m) => m.material.name))].join(", ");
+}
+
+function totalUnits(c: { unitsUpper: number | null; unitsLower: number | null }): number {
+  return (c.unitsUpper ?? 0) + (c.unitsLower ?? 0);
+}
+
+function UnitsCell({ upper, lower }: { upper: number | null; lower: number | null }) {
+  const total = (upper ?? 0) + (lower ?? 0);
+  if (total === 0) return <span className="text-slate-300">-</span>;
+  return (
+    <>
+      <span className="font-medium text-slate-900">{total}</span>
+      <span className="block text-xs text-slate-400">
+        {upper ? `U${upper}` : ""}
+        {upper && lower ? " · " : ""}
+        {lower ? `L${lower}` : ""}
+      </span>
+    </>
   );
 }
 
