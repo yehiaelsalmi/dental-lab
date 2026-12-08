@@ -1419,7 +1419,7 @@ export default async function CaseDetailPage({
             label={hasIbar ? "Designer fee (after ibar)" : "Designer fee"}
             value={caseRecord.designerFee}
           />
-          <Money label="Ibar fee" value={caseRecord.ibarFee} />
+          {!!caseRecord.ibarFee && <Money label="Ibar fee" value={caseRecord.ibarFee} />}
           <Money label="Metal cost" value={caseRecord.metalCost} />
           {caseRecord.assignments.map((a) => (
             <Money key={a.id} label={`${a.role.name} fee (${a.user.name})`} value={a.fee} />
