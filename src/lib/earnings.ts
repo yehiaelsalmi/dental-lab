@@ -42,7 +42,7 @@ export function earningsOnCase(c: EarningFields, userId: string): EarningItem[] 
   for (const a of c.assignments ?? []) {
     if (a.userId === userId) {
       const photo = a.role.key === PHOTOGRAMMETRY_ROLE_KEY;
-      const amount = photo ? (a.fee ?? 0) + (c.photogrammetryCost ?? 0) || null : a.fee;
+      const amount = photo ? c.photogrammetryCost : a.fee;
       items.push({ label: a.role.name, amount, done });
     }
   }

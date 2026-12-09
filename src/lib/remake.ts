@@ -25,7 +25,7 @@ export function remakePeople(c: {
   add("ceramist", c.ceramist, "Stain & glaze", c.ceramistFee);
   // The photogrammetry fee belongs to the person in the Photogrammetry role.
   for (const a of c.assignments) {
-    const fee = a.role.key === "PHOTOGRAMMETRY" ? (a.fee ?? 0) + (c.photogrammetryCost ?? 0) : a.fee;
+    const fee = a.role.key === "PHOTOGRAMMETRY" ? c.photogrammetryCost : a.fee;
     add(`role:${a.roleId}`, a.user, a.role.name, fee);
   }
   return people;

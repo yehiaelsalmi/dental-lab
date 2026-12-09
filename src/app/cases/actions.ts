@@ -50,6 +50,7 @@ import {
 import { ceramistFeeFor, computeCasePricing, designerFeeFor, ibarFeeFor, matchingFeeFor, millingFeeFor } from "@/lib/pricing";
 import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY, PHOTOGRAMMETRY_ROLE_KEY } from "@/lib/permissions";
 import { remakePeople, remakeShare } from "@/lib/remake";
+import { refreshCaseRoleFees, roleFeeFor } from "@/lib/roleFees";
 import {
   linesKey,
   parseLineInputs,
@@ -675,6 +676,10 @@ export async function assignRolePerson(caseId: string, roleId: string, userId: s
 
     if (!userId) {
       if (current) await prisma.caseAssignment.delete({ where: { id: current.id } });
+      // No I-Bar designer in the role any more: the old ibar field's fee counts again.
+      if (current && role.key === IBAR_ROLE_KEY && caseRecord.ibarDesignerId) {
+        await prisma.case.update({ where: { id: caseId }, data: { ibarFee: ibarFeeFor(await pricedLinesForCase(caseId)) } });
+      }
     } else if (userId !== current?.userId) {
       const person = await prisma.user.findUnique({ where: { id: userId } });
       if (!person || !person.active || person.roleId !== roleId) {
@@ -684,21 +689,13 @@ export async function assignRolePerson(caseId: string, roleId: string, userId: s
       // Matching, milling and I-Bar design are paid per material (Pricing
       // page), like designers and ceramists; other roles use the role's own
       // fee per unit.
-      const fee =
-        role.key === MATCHING_ROLE_KEY
-          ? matchingFeeFor(await pricedLinesForCase(caseId))
-          : role.key === MILLING_ROLE_KEY
-            ? millingFeeFor(await pricedLinesForCase(caseId))
-            : role.key === IBAR_ROLE_KEY
-              ? ibarFeeFor(await pricedLinesForCase(caseId))
-              : role.feePerUnit != null
-            ? role.feePerUnit * units
-            : null;
+      const fee = roleFeeFor(role, await pricedLinesForCase(caseId), units);
       await prisma.caseAssignment.upsert({
         where: { caseId_roleId: { caseId, roleId } },
         create: { caseId, roleId, userId, fee },
         update: { userId, fee },
       });
+      if (role.key === IBAR_ROLE_KEY) await refreshCaseRoleFees(caseId);
       await notifyRoleAssigned(caseId, userId, role.name, caseRecord.patientName);
     }
   } catch (error) {
@@ -1098,6 +1095,7 @@ export async function updateCase(formData: FormData) {
     });
 
     await saveFieldValues(caseId, fieldValues);
+    if (pricingChanged) await refreshCaseRoleFees(caseId);
 
     if (data.needsPhotogrammetry && !previous.needsPhotogrammetry) {
       await notifyPhotogrammetryNeeded(caseId, data.patientName);

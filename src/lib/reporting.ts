@@ -76,9 +76,13 @@ export function caseProfit(c: ReportCase): number {
 
 // Fees for people from assignable roles (milling, printing, ...) on a case.
 // Fees of the assignable roles, plus extra pay such as remakes.
-export function staffFees(c: { assignments: { fee: number | null }[]; extraEarnings?: { amount: number }[] }): number {
+export function staffFees(c: {
+  assignments: { fee: number | null; role?: { key: string | null } }[];
+  extraEarnings?: { amount: number }[];
+}): number {
   return (
-    c.assignments.reduce((sum, a) => sum + (a.fee ?? 0), 0) + (c.extraEarnings ?? []).reduce((sum, e) => sum + e.amount, 0)
+    c.assignments.reduce((sum, a) => sum + (a.role?.key === "PHOTOGRAMMETRY" ? 0 : (a.fee ?? 0)), 0) +
+    (c.extraEarnings ?? []).reduce((sum, e) => sum + e.amount, 0)
   );
 }
 
