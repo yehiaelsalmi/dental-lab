@@ -900,6 +900,13 @@ export async function completeMatching(caseId: string, formData?: FormData) {
       await attachFile(caseId, caseRecord.driveFolderId!, file, "MATCHING", session.userId, "MATCHING_DATA");
     }
 
+    // Done by the matching person themselves: they're assigned if nobody is.
+    const me = await prisma.user.findUnique({ where: { id: session.userId }, include: { role: true } });
+    if (me?.role.key === MATCHING_ROLE_KEY) {
+      const assigned = await prisma.caseAssignment.findUnique({ where: { caseId_roleId: { caseId, roleId: me.roleId } } });
+      if (!assigned) await prisma.caseAssignment.create({ data: { caseId, roleId: me.roleId, userId: me.id } });
+    }
+
     if (caseRecord.tryInDoneAt) {
       const next = await nextStatus("REDESIGN");
       await prisma.case.update({ where: { id: caseId }, data: { status: next } });
@@ -1361,4 +1368,26 @@ export async function requestRemake(caseId: string, formData: FormData) {
   revalidatePath(`/cases/${caseId}`);
   revalidatePath("/cases");
   redirect(`/cases/${caseId}?remade=1`);
+}
+
+// The matching fee is decided per case: by the matching person on the case
+// (until it's delivered) or by someone who can adjust money.
+export async function setMatchingFee(caseId: string, formData: FormData) {
+  const session = await requireAccess();
+  try {
+    const caseRecord = await requireVisibleCase(session, caseId);
+    const assignment = await prisma.caseAssignment.findFirst({ where: { caseId, role: { key: MATCHING_ROLE_KEY } } });
+    if (!assignment) throw new Error("Nobody is assigned to the matching on this case.");
+    const isLeaderish = can(session, "money.adjust");
+    if (!isLeaderish && (assignment.userId !== session.userId || caseRecord.deliveredAt)) {
+      throw new Error("Only the matching person (before delivery) or the lab leader can set this fee.");
+    }
+    const raw = String(formData.get("fee") ?? "").replace(/,/g, "").trim();
+    const fee = raw === "" ? null : Number(raw);
+    if (fee != null && (!Number.isFinite(fee) || fee < 0)) throw new Error("Enter the matching fee as a number.");
+    await prisma.caseAssignment.update({ where: { id: assignment.id }, data: { fee } });
+  } catch (error) {
+    redirect(`/cases/${caseId}?error=${encodeURIComponent(errorMessage(error))}`);
+  }
+  revalidatePath(`/cases/${caseId}`);
 }

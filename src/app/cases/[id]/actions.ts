@@ -28,6 +28,7 @@ import {
   submitForReview,
   reviewCase,
   requestRemake,
+  setMatchingFee,
 } from "../actions";
 import type { ApprovalRoute } from "@/lib/constants";
 import { revalidatePath } from "next/cache";
@@ -192,4 +193,8 @@ export async function deleteCaseMediaAction(formData: FormData) {
 
 export async function requestRemakeAction(formData: FormData) {
   await requestRemake(formData.get("caseId") as string, formData);
+}
+
+export async function setMatchingFeeAction(formData: FormData) {
+  await setMatchingFee(formData.get("caseId") as string, formData);
 }

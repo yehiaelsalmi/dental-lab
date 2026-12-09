@@ -65,11 +65,6 @@ export default async function EditMaterialPage({
             defaultValue={material.designerFeePerUnit}
           />
           <RateInput
-            name="matchingFeePerUnit"
-            label="Matching fee / unit (optional)"
-            defaultValue={material.matchingFeePerUnit}
-          />
-          <RateInput
             name="millingFeePerUnit"
             label="Milling fee / unit (optional)"
             defaultValue={material.millingFeePerUnit}

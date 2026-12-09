@@ -35,7 +35,7 @@ export default async function PricingSettingsPage({
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-3 py-3 font-medium">Material</th>
-              {["Price", "Ceramist fee", "Designer fee", "Matching fee", "Milling fee", "Ibar fee", "Photogrammetry fee"].map((h) => (
+              {["Price", "Ceramist fee", "Designer fee", "Milling fee", "Ibar fee", "Photogrammetry fee"].map((h) => (
                 <th key={h} className="px-3 py-3 text-right align-bottom font-medium leading-tight">
                   {h}
                   <span className="block font-normal normal-case tracking-normal text-slate-400">per unit</span>
@@ -51,7 +51,6 @@ export default async function PricingSettingsPage({
                 <td className="whitespace-nowrap px-3 py-3 text-right text-slate-700">{formatEGP(m.pricePerUnit)}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-right text-slate-700">{formatEGP(m.ceramistFeePerUnit)}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-right text-slate-700">{formatEGP(m.designerFeePerUnit)}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right text-slate-700">{formatEGP(m.matchingFeePerUnit)}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-right text-slate-700">{formatEGP(m.millingFeePerUnit)}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-right text-slate-700">
                   {formatEGP(m.ibarFeePerUnit)}
@@ -66,7 +65,7 @@ export default async function PricingSettingsPage({
             ))}
             {materials.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-5 py-6 text-center text-slate-400">
+                <td colSpan={9} className="px-5 py-6 text-center text-slate-400">
                   No materials yet.
                 </td>
               </tr>
@@ -79,7 +78,6 @@ export default async function PricingSettingsPage({
             <RateInput name="pricePerUnit" label="Price / unit" required />
             <RateInput name="ceramistFeePerUnit" label="Ceramist fee / unit" required />
             <RateInput name="designerFeePerUnit" label="Designer fee / unit" required />
-            <RateInput name="matchingFeePerUnit" label="Matching fee / unit (optional)" />
             <RateInput name="millingFeePerUnit" label="Milling fee / unit (optional)" />
             <RateInput name="ibarFeePerUnit" label="Ibar fee / unit (optional)" />
             <RateInput
@@ -97,11 +95,11 @@ export default async function PricingSettingsPage({
           </div>
           <p className="mt-3 text-xs text-slate-500">
             Case price = price per unit x units. Extra fees and deductions (e.g. a rush order or
-            a remake discount) are added on each case. Designer, ceramist, matching, milling and photogrammetry fees
-            are what the people doing that work earn per unit (matching and milling go to whoever is
-            assigned to the Matching or Milling role on the case). The photogrammetry fee goes to
-            whoever marks photogrammetry done, only on cases that need it. All of these are taken off
-            profit, not billed to the doctor.
+            a remake discount) are added on each case. Designer, ceramist, milling, ibar and photogrammetry fees
+            are what the people doing that work earn per unit (milling and ibar go to whoever is assigned
+            to the Milling or I-Bar designer role on the case; photogrammetry to the person in the
+            Photogrammetry role, only on cases that need it). The matching fee isn&apos;t set here: the
+            matching person sets it on each case. All of these are taken off profit, not billed to the doctor.
           </p>
         </form>
       </section>

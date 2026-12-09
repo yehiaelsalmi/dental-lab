@@ -92,6 +92,7 @@ import {
   deleteCaseFileAction,
   deleteCaseMediaAction,
   requestRemakeAction,
+  setMatchingFeeAction,
 } from "./actions";
 
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -885,6 +886,40 @@ export default async function CaseDetailPage({
           </form>
         </section>
       )}
+
+      {(() => {
+        const matching = caseRecord.assignments.find((a) => a.role.key === "MATCHING");
+        if (!matching) return null;
+        const canSet = can(access, "money.adjust") || (matching.userId === userId && !caseRecord.deliveredAt);
+        if (!canSet && !can(access, "money.viewAll")) return null;
+        return (
+          <section className="mb-6 rounded-xl border border-teal-200 bg-teal-50/40 p-5">
+            <h2 className="mb-1 text-sm font-semibold text-slate-900">Matching fee</h2>
+            <p className="mb-3 text-xs text-slate-500">
+              {matching.user.name} decides the matching fee for this case.
+              {matching.fee == null ? " Not set yet." : ` Now: ${formatEGP(matching.fee)}.`}
+            </p>
+            {canSet && (
+              <form action={setMatchingFeeAction} className="flex flex-wrap items-end gap-2">
+                <input type="hidden" name="caseId" value={caseRecord.id} />
+                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+                  Fee for this case (EGP)
+                  <input
+                    name="fee"
+                    inputMode="decimal"
+                    defaultValue={matching.fee ?? ""}
+                    placeholder="e.g. 500"
+                    className="w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover">
+                  Save fee
+                </button>
+              </form>
+            )}
+          </section>
+        );
+      })()}
 
       {assignableRoles.length > 0 && (
         <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">

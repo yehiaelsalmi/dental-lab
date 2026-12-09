@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { pricedLinesForCase } from "@/lib/caseMaterials";
-import { ibarFeeFor, matchingFeeFor, millingFeeFor, type PricedLine } from "@/lib/pricing";
+import { ibarFeeFor, millingFeeFor, type PricedLine } from "@/lib/pricing";
 import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY, PHOTOGRAMMETRY_ROLE_KEY } from "@/lib/permissions";
 
 // After a material's matching / milling / ibar fee is saved on Pricing, brings
@@ -11,7 +11,7 @@ import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY, PHOTOGRAMMETRY_ROLE
 export async function refreshMaterialRoleFees(materialId: string): Promise<number> {
   const assignments = await prisma.caseAssignment.findMany({
     where: {
-      role: { key: { in: [MATCHING_ROLE_KEY, MILLING_ROLE_KEY, IBAR_ROLE_KEY] } },
+      role: { key: { in: [MILLING_ROLE_KEY, IBAR_ROLE_KEY] } },
       case: { materials: { some: { materialId } } },
     },
     include: { role: { select: { key: true } }, case: { select: { deliveredAt: true } } },
@@ -21,8 +21,7 @@ export async function refreshMaterialRoleFees(materialId: string): Promise<numbe
   for (const a of assignments) {
     if (a.case.deliveredAt && a.fee != null) continue;
     const lines = await pricedLinesForCase(a.caseId);
-    const fee =
-      a.role.key === MATCHING_ROLE_KEY ? matchingFeeFor(lines) : a.role.key === IBAR_ROLE_KEY ? ibarFeeFor(lines) : millingFeeFor(lines);
+    const fee = a.role.key === IBAR_ROLE_KEY ? ibarFeeFor(lines) : millingFeeFor(lines);
     if (fee === a.fee) continue;
     await prisma.caseAssignment.update({ where: { id: a.id }, data: { fee } });
     updated++;
@@ -30,14 +29,15 @@ export async function refreshMaterialRoleFees(materialId: string): Promise<numbe
   return updated;
 }
 
-// The fee of a person assigned in a role on a case. Matching, milling and
-// I-Bar design are paid per material (Pricing page); Photogrammetry earns the
+// The fee of a person assigned in a role on a case. Milling and I-Bar design
+// are paid per material (Pricing page); Matching is set by hand on each case
+// (the matching person decides); Photogrammetry earns the
 // case's photogrammetry fee instead (so nothing here, or it would be paid
 // twice); other roles use the role's own fee per unit.
 export function roleFeeFor(role: { key: string | null; feePerUnit: number | null }, lines: PricedLine[], units: number): number | null {
-  if (role.key === MATCHING_ROLE_KEY) return matchingFeeFor(lines);
   if (role.key === MILLING_ROLE_KEY) return millingFeeFor(lines);
   if (role.key === IBAR_ROLE_KEY) return ibarFeeFor(lines);
+  if (role.key === MATCHING_ROLE_KEY) return null;
   if (role.key === PHOTOGRAMMETRY_ROLE_KEY) return null;
   return role.feePerUnit != null ? role.feePerUnit * units : null;
 }
@@ -51,6 +51,8 @@ export async function refreshCaseRoleFees(caseId: string): Promise<void> {
   const lines = await pricedLinesForCase(caseId);
   const units = (c.unitsUpper ?? 0) + (c.unitsLower ?? 0);
   for (const a of c.assignments) {
+    // The matching fee is set by hand on each case.
+    if (a.role.key === MATCHING_ROLE_KEY) continue;
     const fee = roleFeeFor(a.role, lines, units);
     if (fee !== a.fee) await prisma.caseAssignment.update({ where: { id: a.id }, data: { fee } });
   }
