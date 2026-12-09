@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Inbox, Search, X, TriangleAlert, Layers } from "lucide-react";
+import { Plus, Inbox, Search, X, TriangleAlert, Layers, Palette } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { can, caseVisibilityWhere, requireAccess } from "@/lib/access";
 import {
@@ -26,9 +26,11 @@ const DEFAULT_SORT: SortKey = "newest";
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; sort?: string; error?: string; ceramist?: string; arch?: string; material?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; sort?: string; error?: string; ceramist?: string; arch?: string; material?: string; shade?: string }>;
 }) {
-  const { status: statusParam, q, sort: sortParam, error, ceramist: ceramistParam, arch, material: materialParam } = await searchParams;
+  const { status: statusParam, q, sort: sortParam, error, ceramist: ceramistParam, arch, material: materialParam, shade: shadeParam } = await searchParams;
+  // Only active cases with no shade filled in.
+  const noShadeOnly = shadeParam === "none";
   // Only cases ticked "Full arch" on the case form.
   const fullArchOnly = arch === "full";
   const query = (q ?? "").trim();
@@ -70,12 +72,15 @@ export default async function CasesPage({
     ...new Map(cases.flatMap((c) => c.materials.map((m) => [m.materialId, m.material.name] as const))),
   ].sort((a, b) => a[1].localeCompare(b[1]));
   const materialFilter = materialOptions.some(([id]) => id === materialParam) ? materialParam! : "";
+  const missingShade = (c: (typeof cases)[number]) => !c.shade?.trim() && c.status !== "DELIVERED" && c.status !== "COMPLETED";
   const matchingCases = cases.filter(
     (c) =>
       (!needle || c.patientName.toLowerCase().includes(needle) || c.doctor.name.toLowerCase().includes(needle)) &&
       (!fullArchOnly || c.fullArch) &&
-      (!materialFilter || c.materials.some((m) => m.materialId === materialFilter))
+      (!materialFilter || c.materials.some((m) => m.materialId === materialFilter)) &&
+      (!noShadeOnly || missingShade(c))
   );
+  const noShadeCount = cases.filter(missingShade).length;
 
   const counts: Record<string, number> = Object.fromEntries(
     allStatuses.map((s) => [s.key, matchingCases.filter((c) => c.status === s.key).length]),
@@ -145,13 +150,14 @@ export default async function CasesPage({
   const alertCount = visibleCases.filter((c) => alerts.get(c.id)).length;
 
   const currentView = activeStatus ?? (statusParam === "ALL" ? "ALL" : null);
-  const withParams = (params: { status?: string | null; q?: string; fullArch?: boolean }) => {
+  const withParams = (params: { status?: string | null; q?: string; fullArch?: boolean; noShade?: boolean }) => {
     const search = new URLSearchParams();
     if (params.status) search.set("status", params.status);
     if (params.q) search.set("q", params.q);
     if (sort !== DEFAULT_SORT) search.set("sort", sort);
     if (params.fullArch ?? fullArchOnly) search.set("arch", "full");
     if (materialFilter) search.set("material", materialFilter);
+    if (params.noShade ?? noShadeOnly) search.set("shade", "none");
     const qs = search.toString();
     return qs ? `/cases?${qs}` : "/cases";
   };
@@ -191,6 +197,7 @@ export default async function CasesPage({
       <form action="/cases" className="mb-4 flex flex-col gap-2 sm:flex-row">
         {currentView && <input type="hidden" name="status" value={currentView} />}
         {fullArchOnly && <input type="hidden" name="arch" value="full" />}
+        {noShadeOnly && <input type="hidden" name="shade" value="none" />}
         <div className="flex flex-1 gap-2">
           <div className="relative flex-1">
             <Search
@@ -266,6 +273,22 @@ export default async function CasesPage({
           Full arch only
           {fullArchOnly && <X size={14} className="text-amber-700" />}
         </Link>
+        {(noShadeCount > 0 || noShadeOnly) && (
+          <Link
+            href={withParams({ status: currentView, q: query, noShade: !noShadeOnly })}
+            aria-pressed={noShadeOnly}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+              noShadeOnly
+                ? "border-rose-500 bg-rose-50 text-rose-800"
+                : "border-slate-300 bg-white text-slate-600 hover:border-rose-400 hover:text-slate-900"
+            }`}
+          >
+            <Palette size={15} className={noShadeOnly ? "text-rose-600" : "text-slate-400"} />
+            No shade
+            <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-rose-700">{noShadeCount}</span>
+            {noShadeOnly && <X size={14} className="text-rose-700" />}
+          </Link>
+        )}
       </div>
 
       <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
