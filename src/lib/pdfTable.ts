@@ -3,8 +3,8 @@ import type { PdfLab } from "@/lib/labSettings";
 import { formatEGP } from "@/lib/money";
 
 export const PDF_COLORS = {
-  brand: "#4f46e5",
-  brandSoft: "#eef2ff",
+  brand: "#0f766e",
+  brandSoft: "#e7f5f2",
   text: "#0f172a",
   muted: "#64748b",
   line: "#e2e8f0",

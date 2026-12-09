@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, FileText, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/access";
 import { getLabSettings } from "@/lib/labSettings";
@@ -10,10 +10,9 @@ import {
   type StaffPaymentKind,
   formatPaidAt,
   staffBalances,
-  staffCaseEarnings,
+  deliveredEarnings,
   todayKey,
 } from "@/lib/payments";
-import { StatusBadge } from "@/components/StatusBadge";
 import { PrintButton } from "@/components/PrintButton";
 import { formatDate } from "@/lib/dates";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
@@ -33,37 +32,17 @@ export default async function StaffPaymentsPage({
   const [summary] = await staffBalances(userId);
   if (!summary) notFound();
 
-  const [person, payments, earnings, lab] = await Promise.all([
+  const [person, payments, lab] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { baseSalary: true } }),
     prisma.staffPayment.findMany({
       where: { userId },
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
       include: { createdBy: { select: { name: true } } },
     }),
-    staffCaseEarnings(userId),
     getLabSettings(),
   ]);
 
-  // One row per piece of work; units and materials come from the case.
-  const rows = earnings.flatMap(({ c, items }) =>
-    items.map((item) => ({
-      c,
-      item,
-      units: (c.unitsUpper ?? 0) + (c.unitsLower ?? 0),
-      materials: [...new Set(c.materials.map((m) => m.material.name))].join(", "),
-    }))
-  );
-  const totals = (done: boolean) => {
-    const list = rows.filter((r) => r.item.done === done);
-    return {
-      cases: new Set(list.map((r) => r.c.id)).size,
-      // Units counted once per case, even if the person did two jobs on it.
-      units: [...new Map(list.map((r) => [r.c.id, r.units])).values()].reduce((a, b) => a + b, 0),
-      amount: list.reduce((a, r) => a + (r.item.amount ?? 0), 0),
-    };
-  };
-  const delivered = totals(true);
-  const pending = totals(false);
+  const { rows, total } = await deliveredEarnings(userId);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
@@ -176,78 +155,58 @@ export default async function StaffPaymentsPage({
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 print:border-0 print:p-0">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-slate-900">Earnings on cases</h2>
-          {rows.length > 0 && <PrintButton />}
+          <h2 className="text-sm font-semibold text-slate-900">Delivered cases</h2>
+          {rows.length > 0 && (
+            <div className="flex items-center gap-2 print:hidden">
+              <a
+                href={`/api/payments/team/${userId}/pdf`}
+                className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+              >
+                <FileText size={16} />
+                PDF
+              </a>
+              <PrintButton />
+            </div>
+          )}
         </div>
         {rows.length === 0 ? (
-          <p className="text-sm text-slate-400">No case earnings.</p>
+          <p className="text-sm text-slate-400">No delivered cases yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm print:min-w-0 print:text-[11px]">
+            <table className="w-full min-w-[520px] text-left text-sm print:min-w-0 print:text-[11px]">
               <thead className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Patient</th>
                   <th className="py-2 pr-3 font-medium">Doctor</th>
-                  <th className="py-2 pr-3 font-medium">Work</th>
-                  <th className="py-2 pr-3 font-medium">Material</th>
                   <th className="py-2 pr-3 text-right font-medium">Units</th>
-                  <th className="py-2 pr-3 font-medium">
-                    <span className="print:hidden">Status</span>
-                    <span className="hidden print:inline">Date</span>
-                  </th>
+                  <th className="py-2 pr-3 font-medium">Date</th>
                   <th className="py-2 text-right font-medium">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map(({ c, item, units, materials }) => (
-                  <tr key={`${c.id}-${item.label}`} className="break-inside-avoid">
+                {rows.map(({ c, amount, units }) => (
+                  <tr key={c.id} className="break-inside-avoid">
                     <td className="py-2 pr-3">
                       <Link href={`/cases/${c.id}`} className="font-medium text-slate-800 hover:text-brand">
                         {c.patientName}
                       </Link>
                     </td>
                     <td className="py-2 pr-3 text-slate-600">{c.doctor.name}</td>
-                    <td className="py-2 pr-3 text-slate-600">{item.label}</td>
-                    <td className="py-2 pr-3 text-slate-600">{materials || "-"}</td>
                     <td className="py-2 pr-3 text-right tabular-nums text-slate-800">{units || "-"}</td>
-                    <td className="py-2 pr-3">
-                      {c.status === "DELIVERED" ? (
-                        <span className="text-slate-600">
-                          <span className="print:hidden">Delivered </span>
-                          {c.deliveredAt ? formatDate(c.deliveredAt) : ""}
-                        </span>
-                      ) : (
-                        <StatusBadge status={c.status} />
-                      )}
-                    </td>
-                    <td className={`py-2 text-right tabular-nums ${item.done ? "text-slate-900" : "text-slate-400"}`}>
-                      {formatEGP(item.amount)}
-                      {item.done ? "" : " (pending)"}
-                    </td>
+                    <td className="py-2 pr-3 text-slate-600">{c.deliveredAt ? formatDate(c.deliveredAt) : "-"}</td>
+                    <td className="py-2 text-right tabular-nums text-slate-900">{formatEGP(amount)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot className="border-t-2 border-slate-300">
                 <tr className="font-semibold text-slate-900">
-                  <td className="py-2.5 pr-3" colSpan={4}>
-                    <span className="print:hidden">Delivered: </span>
-                    <span className="hidden print:inline">Total: </span>
-                    {delivered.cases} case{delivered.cases === 1 ? "" : "s"}
+                  <td className="py-2.5 pr-3" colSpan={2}>
+                    Total: {rows.length} case{rows.length === 1 ? "" : "s"}
                   </td>
-                  <td className="py-2.5 pr-3 text-right tabular-nums">{delivered.units}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums">{total.units}</td>
                   <td className="py-2.5 pr-3" />
-                  <td className="py-2.5 text-right tabular-nums">{formatEGP(delivered.amount)}</td>
+                  <td className="py-2.5 text-right tabular-nums">{formatEGP(total.amount)}</td>
                 </tr>
-                {pending.cases > 0 && (
-                  <tr className="text-slate-500">
-                    <td className="pb-2 pr-3" colSpan={4}>
-                      Still in progress: {pending.cases} case{pending.cases === 1 ? "" : "s"}
-                    </td>
-                    <td className="pb-2 pr-3 text-right tabular-nums">{pending.units}</td>
-                    <td className="pb-2 pr-3" />
-                    <td className="pb-2 text-right tabular-nums">{formatEGP(pending.amount)}</td>
-                  </tr>
-                )}
               </tfoot>
             </table>
           </div>

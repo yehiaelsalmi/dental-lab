@@ -166,3 +166,23 @@ export async function staffCaseEarnings(userId: string) {
       return db - da; // delivered first, newest delivery on top; others keep their order
     });
 }
+
+// One person's delivered cases, one row per case (all their work on it added
+// up), newest delivery first, with totals. For their payments page and PDF.
+export async function deliveredEarnings(userId: string) {
+  const rows = (await staffCaseEarnings(userId))
+    .filter(({ c }) => c.status === "DELIVERED")
+    .map(({ c, items }) => ({
+      c,
+      amount: items.reduce((a, i) => a + (i.amount ?? 0), 0),
+      units: (c.unitsUpper ?? 0) + (c.unitsLower ?? 0),
+      materials: [...new Set(c.materials.map((m) => m.material.name))].join(", "),
+    }));
+  return {
+    rows,
+    total: {
+      units: rows.reduce((a, r) => a + r.units, 0),
+      amount: rows.reduce((a, r) => a + r.amount, 0),
+    },
+  };
+}
