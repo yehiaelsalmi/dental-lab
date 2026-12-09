@@ -5,6 +5,55 @@ import { doctorBalances } from "@/lib/payments";
 import { findStatus, getAllStatuses } from "@/lib/statuses";
 import { getMoneyStartMonth } from "@/lib/moneyStart";
 import { getLabSettings } from "@/lib/labSettings";
+import { formatDate } from "@/lib/dates";
+
+export const PERIODS = ["day", "week", "month", "year"] as const;
+export type Period = (typeof PERIODS)[number];
+
+type Bucket = { key: string; start: Date; end: Date; label: string; axis: string };
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const utcDay = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY);
+
+// The time buckets each chart is split into: the last 30 days, the last 12
+// weeks (Monday to Sunday), the months (as in Reports) or the years.
+function buckets(period: Period, months: string[], today: Date): Bucket[] {
+  if (period === "day") {
+    return Array.from({ length: 30 }, (_, i) => {
+      const start = addDays(today, i - 29);
+      return { key: start.toISOString().slice(0, 10), start, end: addDays(start, 1), label: formatDate(start), axis: String(start.getUTCDate()) };
+    });
+  }
+  if (period === "week") {
+    const monday = addDays(today, -((today.getUTCDay() + 6) % 7));
+    return Array.from({ length: 12 }, (_, i) => {
+      const start = addDays(monday, (i - 11) * 7);
+      return {
+        key: start.toISOString().slice(0, 10),
+        start,
+        end: addDays(start, 7),
+        label: `Week of ${formatDate(start)}`,
+        axis: `${start.getUTCDate()} ${SHORT_MONTHS[start.getUTCMonth()]}`,
+      };
+    });
+  }
+  if (period === "year") {
+    const first = Number(months[0].slice(0, 4));
+    const last = Number(months[months.length - 1].slice(0, 4));
+    return Array.from({ length: last - first + 1 }, (_, i) => {
+      const y = first + i;
+      return { key: String(y), start: new Date(Date.UTC(y, 0, 1)), end: new Date(Date.UTC(y + 1, 0, 1)), label: String(y), axis: String(y) };
+    });
+  }
+  return months.map((key) => ({
+    key,
+    start: monthStart(key),
+    end: monthStart(shift(key, 1)),
+    label: monthLabel(key),
+    axis: SHORT_MONTHS[Number(key.slice(5, 7)) - 1],
+  }));
+}
 
 const DAY = 86_400_000;
 
@@ -22,7 +71,7 @@ function onTime(c: { deliveredAt: Date | null; dueDate: Date | null }): boolean 
   return !!c.deliveredAt && !!c.dueDate && c.deliveredAt.getTime() < c.dueDate.getTime() + DAY;
 }
 
-export async function getAnalytics() {
+export async function getAnalytics(period: Period = "month") {
   const current = currentMonthKey();
   // From the lab's first month with a delivered case or an expense (or the
   // money start month), at most the last 12 months: no empty months and no
@@ -61,6 +110,37 @@ export async function getAnalytics() {
       select: { entryDate: true, doctorId: true, doctor: { select: { name: true } } },
     }),
   ]);
+
+  // ---- Charts over time, split by the chosen period. Expenses and salaries
+  // are monthly, so day and week charts show case profit (before them).
+  const periodBuckets = buckets(period, months, todayStart);
+  const seriesFrom = periodBuckets[0].start;
+  const created = await prisma.case.findMany({ where: { entryDate: { gte: seriesFrom } }, select: { entryDate: true } });
+  const series = await Promise.all(
+    periodBuckets.map(async (b) => {
+      const cases = delivered.filter((c) => c.deliveredAt && c.deliveredAt >= b.start && c.deliveredAt < b.end);
+      const totals = computeTotals(cases);
+      let overhead = 0;
+      if (period === "month" || period === "year") {
+        // The months of this bucket that the charts cover (no salaries before
+        // the lab used the system).
+        const inBucket = months.filter((k) => monthStart(k) >= b.start && monthStart(k) < b.end);
+        const o = await Promise.all(inBucket.map((k) => countedOverheadsForMonth(k)));
+        overhead = o.reduce((s, x) => s + x.expenseTotal + x.salaryTotal, 0);
+      }
+      return {
+        key: b.key,
+        label: b.label,
+        axis: b.axis,
+        created: created.filter((c) => c.entryDate >= b.start && c.entryDate < b.end).length,
+        cases: cases.length,
+        units: cases.reduce((s, c) => s + units(c), 0),
+        revenue: totals.price,
+        profit: totals.profit - overhead,
+        turnaround: cases.length ? cases.reduce((s, c) => s + (c.deliveredAt!.getTime() - c.entryDate.getTime()) / DAY, 0) / cases.length : 0,
+      };
+    })
+  );
   const inWindow = delivered.filter((c) => c.deliveredAt && c.deliveredAt >= from);
 
   // ---- Money per month
@@ -157,6 +237,8 @@ export async function getAnalytics() {
   const changesTotal = reviews.filter((r) => r.decision === "CHANGES_REQUESTED").length;
 
   return {
+    period,
+    series,
     months: money,
     thisMonth: money[money.length - 1],
     lastMonth: money[money.length - 2] ?? { ...money[money.length - 1], revenue: 0, net: 0, cases: 0, units: 0 },

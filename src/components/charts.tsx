@@ -6,7 +6,7 @@
 export const CHART_TEAL = "#0d9488";
 export const CHART_RED = "#dc2626";
 
-export type ChartPoint = { label: string; value: number; display: string };
+export type ChartPoint = { label: string; value: number; display: string; axis?: string };
 
 function niceMax(max: number): number {
   if (max <= 0) return 1;
@@ -115,7 +115,7 @@ export function MonthBars({
                 />
               )}
               <text x={m.left + i * slot + slot / 2} y={H - 8} textAnchor="middle" fontSize={10} fill="#64748b">
-                {p.label.slice(0, 3)}
+                {p.axis ?? p.label.slice(0, 3)}
               </text>
               {(i === lastIndex || i === maxIndex) && p.value !== 0 && (
                 <text

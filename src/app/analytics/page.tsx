@@ -1,18 +1,18 @@
 import Link from "next/link";
 import { requirePermission } from "@/lib/access";
-import { getAnalytics } from "@/lib/analytics";
+import { PERIODS, getAnalytics, type Period } from "@/lib/analytics";
 import { formatEGP } from "@/lib/money";
 import { getMoneyStartMonth } from "@/lib/moneyStart";
 import { monthLabel } from "@/lib/overheads";
 import { MonthBars, RankBars, StatTile } from "@/components/charts";
 
-function change(now: number, before: number, unit: (n: number) => string, higherIsGood = true) {
+function change(now: number, before: number, unit: (n: number) => string, previous = "last month", higherIsGood = true) {
   if (!before && !now) return undefined;
   const diff = now - before;
-  if (diff === 0) return { text: "Same as last month", good: null };
+  if (diff === 0) return { text: `Same as ${previous}`, good: null };
   const pct = before ? ` (${diff > 0 ? "+" : ""}${Math.round((diff / Math.abs(before)) * 100)}%)` : "";
   return {
-    text: `${diff > 0 ? "+" : "−"}${unit(Math.abs(diff))} vs last month${pct}`,
+    text: `${diff > 0 ? "+" : "−"}${unit(Math.abs(diff))} vs ${previous}${pct}`,
     good: diff > 0 === higherIsGood,
   };
 }
@@ -41,11 +41,26 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
 const pct = (r: number | null) => (r == null ? "-" : `${Math.round(r * 100)}%`);
 const days = (d: number | null) => (d == null ? "-" : `${d.toFixed(1)} days`);
 
-export default async function AnalyticsPage() {
+const PERIOD_WORDS: Record<Period, { label: string; noun: string; current: string; previous: string }> = {
+  day: { label: "Day", noun: "day", current: "Today", previous: "yesterday" },
+  week: { label: "Week", noun: "week", current: "This week", previous: "last week" },
+  month: { label: "Month", noun: "month", current: "This month", previous: "last month" },
+  year: { label: "Year", noun: "year", current: "This year", previous: "last year" },
+};
+
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
   await requirePermission("page.analytics");
-  const [a, moneyStart] = await Promise.all([getAnalytics(), getMoneyStartMonth()]);
-  const t = a.thisMonth;
-  const l = a.lastMonth;
+  const asked = (await searchParams).period;
+  const period: Period = PERIODS.includes(asked as Period) ? (asked as Period) : "month";
+  const [a, moneyStart] = await Promise.all([getAnalytics(period), getMoneyStartMonth()]);
+  const word = PERIOD_WORDS[period].noun;
+  const { current: currentText, previous } = PERIOD_WORDS[period];
+  const t = a.series[a.series.length - 1];
+  const l = a.series[a.series.length - 2];
+  // Expenses and salaries are monthly: day and week show case profit.
+  const profitName = period === "day" || period === "week" ? "Case profit" : "Net profit";
+  const pts = (pick: (s: (typeof a.series)[number]) => number, show: (n: number, s: (typeof a.series)[number]) => string) =>
+    a.series.map((s) => ({ label: s.label, axis: s.axis, value: pick(s), display: show(pick(s), s) }));
   const egp = (n: number) => formatEGP(n);
   const count = (n: number) => String(n);
 
@@ -59,29 +74,50 @@ export default async function AnalyticsPage() {
         &quot;Show numbers&quot;.
       </p>
 
-      <Section title="Money" sub={`This month (${t.label}) so far, compared with last month.`}>
+      <nav aria-label="Chart period" className="mb-6 inline-flex rounded-lg border border-slate-300 bg-white p-1 text-sm font-medium">
+        {PERIODS.map((p) => (
+          <Link
+            key={p}
+            href={p === "month" ? "/analytics" : `/analytics?period=${p}`}
+            aria-current={p === period ? "page" : undefined}
+            className={`rounded-md px-3.5 py-1.5 transition-colors ${p === period ? "bg-brand text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            {PERIOD_WORDS[p].label}
+          </Link>
+        ))}
+      </nav>
+
+      <Section
+        title="Money and cases"
+        sub={`${currentText} (${t.label.replace("Week of ", "from ")}) so far${l ? `, compared with ${previous}` : ""}. Charts: ${
+          period === "day" ? "the last 30 days" : period === "week" ? "the last 12 weeks" : period === "year" ? "by year" : "by month"
+        }.`}
+      >
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Revenue" value={egp(t.revenue)} change={change(t.revenue, l.revenue, egp)} />
-          <StatTile label="Net profit" value={egp(t.net)} change={change(t.net, l.net, egp)} tone={t.net < 0 ? "alert" : undefined} />
-          <StatTile label="Cases delivered" value={count(t.cases)} change={change(t.cases, l.cases, count)} />
-          <StatTile
-            label="Average per case"
-            value={t.cases ? egp(t.revenue / t.cases) : "-"}
-            hint={t.units ? `${egp(t.revenue / t.units)} per unit · ${t.units} units` : undefined}
-          />
+          <StatTile label="Revenue" value={egp(t.revenue)} change={l && change(t.revenue, l.revenue, egp, previous)} />
+          <StatTile label={profitName} value={egp(t.profit)} change={l && change(t.profit, l.profit, egp, previous)} tone={t.profit < 0 ? "alert" : undefined} />
+          <StatTile label="Cases created" value={count(t.created)} change={l && change(t.created, l.created, count, previous)} />
+          <StatTile label="Cases delivered" value={count(t.cases)} change={l && change(t.cases, l.cases, count, previous)} />
+
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card title="Revenue per month" sub="Price of the cases delivered each month.">
-            <MonthBars title="Revenue per month" valueHeader="Revenue" points={a.months.map((m) => ({ label: m.label, value: m.revenue, display: egp(m.revenue) }))} />
+          <Card title={`Revenue per ${word}`} sub="Price of the cases delivered.">
+            <MonthBars title={`Revenue per ${word}`} valueHeader="Revenue" points={pts((s) => s.revenue, (n) => egp(n))} />
           </Card>
-          <Card title="Net profit per month" sub="Case profit minus that month's expenses and salaries. Red is a loss.">
-            <MonthBars title="Net profit per month" valueHeader="Net profit" points={a.months.map((m) => ({ label: m.label, value: m.net, display: egp(m.net) }))} />
+          <Card
+            title={`${profitName} per ${word}`}
+            sub={profitName === "Net profit" ? "Case profit minus expenses and salaries. Red is a loss." : "Price minus the team's fees and costs (expenses and salaries are monthly). Red is a loss."}
+          >
+            <MonthBars title={`${profitName} per ${word}`} valueHeader={profitName} points={pts((s) => s.profit, (n) => egp(n))} />
           </Card>
-          <Card title="Cases delivered per month">
-            <MonthBars title="Cases delivered per month" valueHeader="Cases" points={a.months.map((m) => ({ label: m.label, value: m.cases, display: count(m.cases) }))} />
+          <Card title={`Cases created per ${word}`} sub="New cases entered (by entry date).">
+            <MonthBars title={`Cases created per ${word}`} valueHeader="Cases created" points={pts((s) => s.created, (n) => count(n))} />
           </Card>
-          <Card title="Units delivered per month">
-            <MonthBars title="Units delivered per month" valueHeader="Units" points={a.months.map((m) => ({ label: m.label, value: m.units, display: count(m.units) }))} />
+          <Card title={`Cases delivered per ${word}`}>
+            <MonthBars title={`Cases delivered per ${word}`} valueHeader="Cases delivered" points={pts((s) => s.cases, (n) => count(n))} />
+          </Card>
+          <Card title={`Units delivered per ${word}`}>
+            <MonthBars title={`Units delivered per ${word}`} valueHeader="Units" points={pts((s) => s.units, (n) => count(n))} />
           </Card>
         </div>
       </Section>
@@ -132,11 +168,11 @@ export default async function AnalyticsPage() {
           <StatTile label="Overdue now" value={count(a.overdueCount)} tone={a.overdueCount > 0 ? "alert" : undefined} hint="Past the due date (not counting try-in / with the doctor)" />
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card title="Average days to deliver, per month" sub="From entry to delivery, for the cases delivered each month.">
+          <Card title={`Average days to deliver, per ${word}`} sub={`From entry to delivery, for the cases delivered each ${word}.`}>
             <MonthBars
-              title="Average days to deliver per month"
+              title={`Average days to deliver per ${word}`}
               valueHeader="Days"
-              points={a.months.map((m) => ({ label: m.label, value: Math.round(m.turnaround * 10) / 10, display: m.cases ? days(m.turnaround) : "-" }))}
+              points={pts((s) => Math.round(s.turnaround * 10) / 10, (n, s) => (s.cases ? days(n) : "-"))}
             />
           </Card>
           <Card title="Where overdue cases are stuck" sub="Overdue cases by their current status.">
