@@ -4,7 +4,7 @@ import { PERIODS, getAnalytics, type Period } from "@/lib/analytics";
 import { formatEGP } from "@/lib/money";
 import { getMoneyStartMonth } from "@/lib/moneyStart";
 import { monthLabel } from "@/lib/overheads";
-import { MonthBars, RankBars, StatTile } from "@/components/charts";
+import { MonthBars, RankBars, SplitBar, StatTile } from "@/components/charts";
 
 function change(now: number, before: number, unit: (n: number) => string, previous = "last month", higherIsGood = true) {
   if (!before && !now) return undefined;
@@ -118,6 +118,62 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           </Card>
           <Card title={`Units delivered per ${word}`}>
             <MonthBars title={`Units delivered per ${word}`} valueHeader="Units" points={pts((s) => s.units, (n) => count(n))} />
+          </Card>
+        </div>
+      </Section>
+
+      <Section title="Team and materials" sub={`Delivered cases, ${a.windowLabel} (follows the ${PERIOD_WORDS[period].label} switch above).`}>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Card title="Materials used" sub="Units delivered, by material.">
+            <SplitBar unit="units" parts={a.materials.map((m) => ({ name: m.name, value: m.units }))} />
+          </Card>
+          {a.team.map((g) => (
+            <Card key={g.group} title={g.group} sub="Top 5, by units on delivered cases.">
+              <RankBars
+                items={g.people.map((p) => ({
+                  key: p.id,
+                  label: p.name,
+                  value: p.units,
+                  display: `${p.units} units`,
+                  sub: `${p.cases} case${p.cases === 1 ? "" : "s"}`,
+                  href: `/payments/team/${p.id}`,
+                }))}
+              />
+            </Card>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Block usage" sub={`Milling from the inventory blocks, ${a.windowLabel}.`}>
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <StatTile label="Units milled" value={count(a.blocks.units)} />
+          <StatTile label="Blocks used up" value={count(a.blocks.finished)} />
+          <StatTile
+            label="Units per block"
+            value={a.blocks.perBlock == null ? "-" : a.blocks.perBlock.toFixed(1)}
+            hint="Average, over the blocks used up"
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card title={`Units milled per ${word}`}>
+            <MonthBars
+              title={`Units milled per ${word}`}
+              valueHeader="Units milled"
+              points={a.blocks.series.map((s) => ({ label: s.label, axis: s.axis, value: s.units, display: count(s.units) }))}
+            />
+          </Card>
+          <Card title="By material" sub="Units milled, with blocks used up and blocks left in stock.">
+            <RankBars
+              empty="No blocks milled yet."
+              items={a.blocks.items.map((i) => ({
+                key: i.id,
+                label: i.name,
+                value: i.units,
+                display: `${i.units} units`,
+                sub: `${i.finished} used up${i.perBlock != null ? ` · ~${Math.round(i.perBlock)}/block` : ""} · ${i.left} left`,
+                href: `/inventory/${i.id}`,
+              }))}
+            />
           </Card>
         </div>
       </Section>

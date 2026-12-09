@@ -208,3 +208,59 @@ export function StatTile({
     </div>
   );
 }
+
+// Categorical slots (validated: adjacent pairs pass colour-blind checks), in
+// fixed order; the tail folds into a neutral "Other".
+const PARTS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
+const OTHER = "#94a3b8";
+
+// One whole split into parts: a thin segmented bar with, under it, each part's
+// swatch, name, amount and share (the list carries the figures).
+export function SplitBar({ parts, unit }: { parts: { name: string; value: number }[]; unit: string }) {
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  if (total <= 0) return <p className="py-4 text-sm text-slate-400">Nothing to show yet.</p>;
+  const top = parts.slice(0, PARTS.length);
+  const rest = parts.slice(PARTS.length).reduce((s, p) => s + p.value, 0);
+  const rows = [
+    ...top.map((p, i) => ({ ...p, color: PARTS[i] })),
+    ...(rest > 0 ? [{ name: `Other (${parts.length - PARTS.length})`, value: rest, color: OTHER }] : []),
+  ];
+  const share = (v: number) => `${Math.round((v / total) * 100)}%`;
+  return (
+    <figure>
+      <div
+        role="img"
+        aria-label={rows.map((r) => `${r.name}: ${r.value} ${unit} (${share(r.value)})`).join(", ")}
+        className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full"
+      >
+        {rows.map((r) => (
+          <div
+            key={r.name}
+            title={`${r.name}: ${r.value} ${unit} (${share(r.value)})`}
+            className="h-full first:rounded-l-full last:rounded-r-full hover:opacity-75"
+            style={{ width: `${(r.value / total) * 100}%`, background: r.color }}
+          />
+        ))}
+      </div>
+      <ul className="mt-4 flex flex-col divide-y divide-slate-100 text-sm">
+        {rows.map((r) => (
+          <li key={r.name} className="flex items-center justify-between gap-3 py-1.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: r.color }} />
+              <span className="truncate text-slate-700">{r.name}</span>
+            </span>
+            <span className="shrink-0 tabular-nums">
+              <span className="font-semibold text-slate-900">
+                {r.value} {unit}
+              </span>
+              <span className="ml-2 inline-block w-10 text-right text-xs text-slate-500">{share(r.value)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-slate-400">
+        Total {total} {unit}
+      </p>
+    </figure>
+  );
+}

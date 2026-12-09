@@ -236,9 +236,84 @@ export async function getAnalytics(period: Period = "month") {
   const reviewTotal = reviews.length;
   const changesTotal = reviews.filter((r) => r.decision === "CHANGES_REQUESTED").length;
 
+  // ---- Team and materials, over the same window as the charts.
+  const windowCases = delivered.filter((c) => c.deliveredAt && c.deliveredAt >= seriesFrom);
+  type Row = { id: string; name: string; cases: number; units: number };
+  const groups = new Map<string, Map<string, Row>>();
+  const credit = (group: string, person: { id: string; name: string } | null | undefined, u: number, seen: Set<string>) => {
+    if (!person || seen.has(`${group}:${person.id}`)) return;
+    seen.add(`${group}:${person.id}`);
+    const g = groups.get(group) ?? new Map<string, Row>();
+    const row = g.get(person.id) ?? { id: person.id, name: person.name, cases: 0, units: 0 };
+    row.cases += 1;
+    row.units += u;
+    g.set(person.id, row);
+    groups.set(group, g);
+  };
+  for (const c of windowCases) {
+    const u = units(c);
+    const seen = new Set<string>();
+    credit("Designers", c.firstDesigner, u, seen);
+    credit("Designers", c.assignedDesigner, u, seen);
+    credit("Ceramists", c.ceramist, u, seen);
+    for (const a of c.assignments) credit(a.role.name, a.user, u, seen);
+  }
+  const order = (name: string) => (name === "Designers" ? 0 : name === "Ceramists" ? 1 : 2);
+  const team = [...groups.entries()]
+    .map(([group, rows]) => ({ group, people: [...rows.values()].sort((a, b) => b.units - a.units || b.cases - a.cases).slice(0, 5) }))
+    .sort((a, b) => order(a.group) - order(b.group) || a.group.localeCompare(b.group));
+
+  const byMaterial = new Map<string, number>();
+  for (const c of windowCases) for (const m of c.materials) byMaterial.set(m.material.name, (byMaterial.get(m.material.name) ?? 0) + m.units);
+  const materials = [...byMaterial.entries()].map(([name, units]) => ({ name, units })).sort((a, b) => b.units - a.units);
+
+  // ---- Block usage (inventory), over the same window.
+  const [milled, finishedBlocks] = await Promise.all([
+    prisma.inventoryMovement.findMany({
+      where: { kind: "USED", units: { not: null }, createdAt: { gte: seriesFrom } },
+      select: { units: true, createdAt: true, itemId: true },
+    }),
+    prisma.inventoryBlock.findMany({
+      where: { finishedAt: { gte: seriesFrom } },
+      select: { unitsMilled: true, finishedAt: true, itemId: true },
+    }),
+  ]);
+  const blockSeries = periodBuckets.map((b) => ({
+    key: b.key,
+    label: b.label,
+    axis: b.axis,
+    units: milled.filter((m) => m.createdAt >= b.start && m.createdAt < b.end).reduce((s, m) => s + (m.units ?? 0), 0),
+    finished: finishedBlocks.filter((f) => f.finishedAt! >= b.start && f.finishedAt! < b.end).length,
+  }));
+  const itemIds = [...new Set([...milled.map((m) => m.itemId), ...finishedBlocks.map((f) => f.itemId)])];
+  const blockItems = (await prisma.inventoryItem.findMany({ where: { id: { in: itemIds } } }))
+    .map((item) => {
+      const done = finishedBlocks.filter((f) => f.itemId === item.id);
+      return {
+        id: item.id,
+        name: [item.name, item.colour, item.size].filter(Boolean).join(" · "),
+        units: milled.filter((m) => m.itemId === item.id).reduce((s, m) => s + (m.units ?? 0), 0),
+        finished: done.length,
+        perBlock: done.length ? done.reduce((s, f) => s + f.unitsMilled, 0) / done.length : null,
+        left: item.quantity,
+      };
+    })
+    .sort((a, b) => b.units - a.units);
+  const blocks = {
+    series: blockSeries,
+    items: blockItems,
+    units: milled.reduce((s, m) => s + (m.units ?? 0), 0),
+    finished: finishedBlocks.length,
+    perBlock: finishedBlocks.length ? finishedBlocks.reduce((s, f) => s + f.unitsMilled, 0) / finishedBlocks.length : null,
+  };
+
   return {
     period,
     series,
+    blocks,
+    team,
+    materials,
+    windowLabel: `${formatDate(seriesFrom)} to now`,
     months: money,
     thisMonth: money[money.length - 1],
     lastMonth: money[money.length - 2] ?? { ...money[money.length - 1], revenue: 0, net: 0, cases: 0, units: 0 },
