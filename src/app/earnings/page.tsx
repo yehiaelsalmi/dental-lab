@@ -40,9 +40,10 @@ export default async function EarningsPage({
         { ceramistId: me },
         { photogrammetryDoneById: me },
         { assignments: { some: { userId: me } } },
+        { extraEarnings: { some: { userId: me } } },
       ],
     },
-    include: { doctor: true, assignments: { include: { role: true } } },
+    include: { doctor: true, assignments: { include: { role: true } }, extraEarnings: true },
     orderBy: { entryDate: "desc" },
   });
 

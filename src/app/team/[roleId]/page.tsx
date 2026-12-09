@@ -33,9 +33,10 @@ export default async function TeamRolePage({ params }: { params: Promise<{ roleI
         { ceramistId: { in: ids } },
         { photogrammetryDoneById: { in: ids } },
         { assignments: { some: { userId: { in: ids } } } },
+        { extraEarnings: { some: { userId: { in: ids } } } },
       ],
     },
-    include: { doctor: true, assignments: { include: { role: true } } },
+    include: { doctor: true, assignments: { include: { role: true } }, extraEarnings: true },
     orderBy: { createdAt: "desc" },
   });
 

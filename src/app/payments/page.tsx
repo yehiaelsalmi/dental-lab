@@ -278,7 +278,7 @@ async function TeamMonth({ month }: { month: string }) {
     staffBalances(),
     prisma.staffPayment.findMany({ where: { paidAt: range }, include: { user: { select: { name: true } } }, orderBy: { paidAt: "asc" } }),
     // What the team earned this month: their fees on cases delivered in it.
-    prisma.case.findMany({ where: { deliveredAt: range }, include: { assignments: { include: { role: true } } } }),
+    prisma.case.findMany({ where: { deliveredAt: range }, include: { assignments: { include: { role: true } }, extraEarnings: true } }),
   ]);
   const rows = balances
     .map((u) => {

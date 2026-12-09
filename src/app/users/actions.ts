@@ -104,6 +104,7 @@ export async function deleteUserAction(formData: FormData) {
           { ceramistId: userId },
           { photogrammetryDoneById: userId },
           { assignments: { some: { userId } } },
+          { extraEarnings: { some: { userId } } },
         ],
       },
     }),

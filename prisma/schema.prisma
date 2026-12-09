@@ -54,6 +54,7 @@ model User {
   inventoryMovements     InventoryMovement[] @relation("InventoryMovements")
   caseMediaAdded         CaseMedia[]         @relation("CaseMediaAdded")
   remakesRequested       CaseRemake[]        @relation("RemakesRequested")
+  extraEarnings          CaseExtraEarning[]
 }
 
 model Doctor {
@@ -225,6 +226,7 @@ model Case {
   media         CaseMedia[]
   statusChanges CaseStatusChange[]
   remakes       CaseRemake[]
+  extraEarnings CaseExtraEarning[]
 }
 
 model CaseUnit {
@@ -674,16 +676,37 @@ model CaseStatusChange {
 // A remake the Lab Leader asked for: the case went back to an earlier status,
 // with or without a remake fee to the doctor (added as an extra fee).
 model CaseRemake {
-  id          String   @id @default(cuid())
+  id          String             @id @default(cuid())
   caseId      String
-  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  case        Case               @relation(fields: [caseId], references: [id], onDelete: Cascade)
   reason      String
   fromStatus  String
   toStatus    String
   fee         Float?
+  // Units remade (null = the whole case).
+  units       Int?
+  earnings    CaseExtraEarning[]
   createdById String?
-  createdBy   User?    @relation("RemakesRequested", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  createdBy   User?              @relation("RemakesRequested", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime           @default(now())
 
   @@index([caseId])
+}
+
+// Extra pay for someone on a case beyond their usual fee, e.g. paid again for
+// a remake. Counts like their other fees (earnings, payments, report costs).
+model CaseExtraEarning {
+  id        String      @id @default(cuid())
+  caseId    String
+  case      Case        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id])
+  label     String
+  amount    Float
+  remakeId  String?
+  remake    CaseRemake? @relation(fields: [remakeId], references: [id], onDelete: SetNull)
+  createdAt DateTime    @default(now())
+
+  @@index([caseId])
+  @@index([userId])
 }

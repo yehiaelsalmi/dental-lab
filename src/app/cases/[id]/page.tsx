@@ -42,6 +42,8 @@ import { durationText } from "@/lib/media";
 import { getLabSettings } from "@/lib/labSettings";
 import { DateField } from "@/components/DateField";
 import { StockPicker } from "@/components/StockPicker";
+import { RemakeForm } from "@/components/RemakeForm";
+import { remakePeople } from "@/lib/remake";
 import { undoUse, useForCase } from "@/app/inventory/actions";
 import { ADJUSTMENT_KINDS, type AdjustmentKind } from "@/lib/adjustments";
 import { CASE_SUBFOLDERS, uploadSubfolder, type CaseSubfolder } from "@/lib/caseFolders";
@@ -126,6 +128,7 @@ export default async function CaseDetailPage({
       units: { orderBy: { createdAt: "asc" } },
       media: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
       remakes: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
+      extraEarnings: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true } } } },
       files: {
         where: { deletedAt: null },
         orderBy: { createdAt: "asc" },
@@ -1040,7 +1043,8 @@ export default async function CaseDetailPage({
                   <p className="whitespace-pre-wrap break-words text-slate-800">{r.reason}</p>
                   <p className="mt-0.5 text-xs text-slate-400">
                     {r.createdBy?.name ?? "Someone"} · {formatDateTime(r.createdAt)} · {label(r.fromStatus)} → {label(r.toStatus)} ·{" "}
-                    {r.fee ? <span className="font-medium text-slate-600">remake fee {formatEGP(r.fee)}</span> : "no fee"}
+                    {r.units ? `${r.units} units · ` : "whole case · "}
+                    {r.fee ? <span className="font-medium text-slate-600">remake fee {formatEGP(r.fee)}</span> : "no fee to the doctor"}
                   </p>
                 </li>
               ))}
@@ -1049,59 +1053,15 @@ export default async function CaseDetailPage({
           {can(access, "case.remake") && (
             <details className="group">
               <summary className="cursor-pointer select-none text-sm font-medium text-rose-700 hover:text-rose-800">Request a remake</summary>
-              <form action={requestRemakeAction} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <input type="hidden" name="caseId" value={caseRecord.id} />
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700 sm:col-span-2">
-                  Why is a remake needed?
-                  <textarea
-                    name="reason"
-                    required
-                    rows={2}
-                    maxLength={500}
-                    placeholder="e.g. Doesn't fit, shade wrong, broken"
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-                  Send the case back to
-                  <select
-                    name="toStatus"
-                    required
-                    defaultValue={allStatuses.some((s) => s.key === "REDESIGN" && !s.hidden) ? "REDESIGN" : "READY_FOR_DESIGN"}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
-                  >
-                    {allStatuses
-                      .filter((s) => !s.hidden && s.key !== "DELIVERED" && s.key !== "COMPLETED")
-                      .map((s) => (
-                        <option key={s.key} value={s.key}>
-                          {s.label}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <div className="flex flex-col gap-1.5 text-sm text-slate-700">
-                  <label className="flex items-center gap-2 font-medium">
-                    <input type="checkbox" name="chargeFee" className="h-4 w-4 accent-rose-600" />
-                    Charge the doctor a remake fee
-                  </label>
-                  <input
-                    name="fee"
-                    inputMode="decimal"
-                    placeholder="Remake fee (EGP)"
-                    aria-label="Remake fee (EGP)"
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
-                  />
-                  <span className="text-xs text-slate-500">Left unticked, the remake is free. The fee shows on the invoice as an extra fee.</span>
-                </div>
-                <div className="sm:col-span-2">
-                  <ConfirmSubmitButton
-                    message="Request a remake and send the case back?"
-                    className="rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-700"
-                  >
-                    Request remake
-                  </ConfirmSubmitButton>
-                </div>
-              </form>
+              <RemakeForm
+                action={requestRemakeAction}
+                caseId={caseRecord.id}
+                statuses={allStatuses.filter((s) => !s.hidden && s.key !== "DELIVERED" && s.key !== "COMPLETED").map((s) => ({ key: s.key, label: s.label }))}
+                defaultStatus={allStatuses.some((s) => s.key === "REDESIGN" && !s.hidden) ? "REDESIGN" : "READY_FOR_DESIGN"}
+                totalUnits={(caseRecord.unitsUpper ?? 0) + (caseRecord.unitsLower ?? 0)}
+                people={remakePeople(caseRecord)}
+                showFees={can(access, "money.viewAll")}
+              />
             </details>
           )}
         </section>
@@ -1534,6 +1494,9 @@ export default async function CaseDetailPage({
             <Money key={a.id} label={`${a.role.name} fee (${a.user.name})`} value={a.fee} />
           ))}
           <Money label="Photogrammetry fee" value={caseRecord.photogrammetryCost} />
+          {caseRecord.extraEarnings.map((e) => (
+            <Money key={e.id} label={`${e.label} (${e.user.name})`} value={e.amount} />
+          ))}
           <Money
             label="Profit"
             value={
@@ -1546,7 +1509,8 @@ export default async function CaseDetailPage({
                   (caseRecord.ibarFee ?? 0) -
                   (caseRecord.metalCost ?? 0) -
                   (caseRecord.photogrammetryCost ?? 0) -
-                  caseRecord.assignments.reduce((sum, a) => sum + (a.fee ?? 0), 0)
+                  caseRecord.assignments.reduce((sum, a) => sum + (a.fee ?? 0), 0) -
+                  caseRecord.extraEarnings.reduce((sum, e) => sum + e.amount, 0)
             }
             emphasize
           />

@@ -88,7 +88,7 @@ export type StaffBalance = {
   balance: number;
 };
 
-const caseInclude = { assignments: { include: { role: true } } } as const;
+const caseInclude = { assignments: { include: { role: true } }, extraEarnings: true } as const;
 
 async function casesFor(userIds: string[]) {
   const start = await getMoneyStart();
@@ -101,6 +101,7 @@ async function casesFor(userIds: string[]) {
         { ceramistId: { in: userIds } },
         { photogrammetryDoneById: { in: userIds } },
         { assignments: { some: { userId: { in: userIds } } } },
+        { extraEarnings: { some: { userId: { in: userIds } } } },
       ],
     },
     include: {

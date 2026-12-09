@@ -49,6 +49,7 @@ import {
 } from "@/lib/constants";
 import { ceramistFeeFor, computeCasePricing, designerFeeFor, ibarFeeFor, matchingFeeFor, millingFeeFor } from "@/lib/pricing";
 import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY } from "@/lib/permissions";
+import { remakePeople, remakeShare } from "@/lib/remake";
 import {
   linesKey,
   parseLineInputs,
@@ -1307,9 +1308,38 @@ export async function requestRemake(caseId: string, formData: FormData) {
       if (!Number.isFinite(fee) || fee <= 0) throw new Error("Enter the remake fee (more than 0), or untick it.");
     }
 
-    await prisma.caseRemake.create({
-      data: { caseId, reason, fromStatus: caseRecord.status, toStatus, fee, createdById: session.userId },
+    // The whole case, or some of its units.
+    const full = await prisma.case.findUniqueOrThrow({
+      where: { id: caseId },
+      include: { firstDesigner: true, assignedDesigner: true, ceramist: true, photogrammetryDoneBy: true, assignments: { include: { user: true, role: true } } },
     });
+    const totalUnits = (full.unitsUpper ?? 0) + (full.unitsLower ?? 0);
+    let units: number | null = null;
+    if (formData.get("scope") === "units") {
+      units = Number(formData.get("units"));
+      if (!Number.isInteger(units) || units < 1) throw new Error("Enter how many units are remade (1 or more).");
+      if (totalUnits && units > totalUnits) throw new Error(`The case has ${totalUnits} units.`);
+      if (totalUnits && units === totalUnits) units = null;
+    }
+    const remadeUnits = units ?? totalUnits;
+
+    const remake = await prisma.caseRemake.create({
+      data: { caseId, reason, fromStatus: caseRecord.status, toStatus, fee, units, createdById: session.userId },
+    });
+    // Ticked people earn their fee again, for the units remade.
+    const payAgain = new Set(formData.getAll("payAgain").map(String));
+    for (const p of remakePeople(full)) {
+      if (!payAgain.has(p.key) || !p.fee) continue;
+      await prisma.caseExtraEarning.create({
+        data: {
+          caseId,
+          userId: p.userId,
+          label: `Remake: ${p.work}${units ? ` (${units} of ${totalUnits} units)` : ""}`,
+          amount: remakeShare(p.fee, remadeUnits, totalUnits),
+          remakeId: remake.id,
+        },
+      });
+    }
     if (fee) {
       await prisma.caseAdjustment.create({
         data: { caseId, kind: "FEE", amount: fee, reason: `Remake fee: ${reason}`.slice(0, 120), createdById: session.userId },

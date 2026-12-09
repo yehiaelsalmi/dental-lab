@@ -25,6 +25,7 @@ export async function getReportCases(month?: string) {
       assignedDesigner: true,
       firstDesigner: true,
       assignments: { include: { role: true, user: true } },
+      extraEarnings: true,
       fieldValues: true,
     },
   });
@@ -74,8 +75,11 @@ export function caseProfit(c: ReportCase): number {
 }
 
 // Fees for people from assignable roles (milling, printing, ...) on a case.
-export function staffFees(c: { assignments: { fee: number | null }[] }): number {
-  return c.assignments.reduce((sum, a) => sum + (a.fee ?? 0), 0);
+// Fees of the assignable roles, plus extra pay such as remakes.
+export function staffFees(c: { assignments: { fee: number | null }[]; extraEarnings?: { amount: number }[] }): number {
+  return (
+    c.assignments.reduce((sum, a) => sum + (a.fee ?? 0), 0) + (c.extraEarnings ?? []).reduce((sum, e) => sum + e.amount, 0)
+  );
 }
 
 // "Milling: Ahmed, Printing: Sara" for one report cell.
