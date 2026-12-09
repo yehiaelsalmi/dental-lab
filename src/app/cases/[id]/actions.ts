@@ -108,7 +108,7 @@ export async function completeIbarAction(formData: FormData) {
 export async function setCaseStatusAction(formData: FormData) {
   const caseId = formData.get("caseId") as string;
   const status = String(formData.get("status") ?? "");
-  await setCaseStatus(caseId, status);
+  await setCaseStatus(caseId, status, String(formData.get("newDueDate") ?? ""));
 }
 
 export async function assignRolePersonAction(formData: FormData) {

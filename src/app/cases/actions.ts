@@ -851,7 +851,7 @@ export async function uploadCaseFile(caseId: string, formData: FormData) {
 
 // Manual move to any status (built-in or custom). Only the status changes:
 // none of the automatic steps run, but roles watching that status are told.
-export async function setCaseStatus(caseId: string, status: string) {
+export async function setCaseStatus(caseId: string, status: string, newDueDate = "") {
   const session = await requirePermission("case.setStatus");
 
   try {
@@ -861,11 +861,22 @@ export async function setCaseStatus(caseId: string, status: string) {
     if (status === caseRecord.status) return;
     await assertChecklistDone(caseId, caseRecord.status, await statusLabel(caseRecord.status));
 
+    // Back at the lab from the try-in: the case gets a new due date (not
+    // needed when it goes straight to delivered/completed).
+    const backFromTryIn = caseRecord.status === "TRY_IN" && status !== "DELIVERED" && status !== "COMPLETED";
+    if (backFromTryIn && !/^\d{4}-\d{2}-\d{2}$/.test(newDueDate)) {
+      throw new Error("The case is back from the try-in: pick its new due date.");
+    }
+
     await prisma.case.update({
       where: { id: caseId },
-      // Once delivered, a case keeps its delivery date (and its money stays in
-      // that month) even if it is moved to another status and back.
-      data: { status, ...(status === "DELIVERED" && !caseRecord.deliveredAt ? { deliveredAt: new Date() } : {}) },
+      data: {
+        status,
+        // Once delivered, a case keeps its delivery date (and its money stays
+        // in that month) even if it is moved to another status and back.
+        ...(status === "DELIVERED" && !caseRecord.deliveredAt ? { deliveredAt: new Date() } : {}),
+        ...(backFromTryIn ? { dueDate: new Date(`${newDueDate}T00:00:00Z`), tryInDoneAt: new Date(), printForTryIn: false } : {}),
+      },
     });
     await notifyStatusWatchers(caseId, caseRecord.patientName, status, session.userId);
   } catch (error) {

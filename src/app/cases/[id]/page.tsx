@@ -276,7 +276,11 @@ export default async function CaseDetailPage({
             tone={!caseRecord.deliveredAt && !lab.pausedStatuses.includes(status) && isPastDue(caseRecord.dueDate) ? "alert" : undefined}
           />
           <Fact label="Units (upper / lower)" value={`${caseRecord.unitsUpper ?? "-"} / ${caseRecord.unitsLower ?? "-"}`} />
-          <Fact label="System · Shade" value={`${caseRecord.system ?? "-"} · ${caseRecord.shade ?? "-"}`} />
+          <Fact
+            label="System · Shade"
+            value={`${caseRecord.system ?? "-"} · ${caseRecord.shade?.trim() || "No shade"}`}
+            tone={!caseRecord.shade?.trim() && !caseRecord.deliveredAt ? "alert" : undefined}
+          />
           <Fact label="Entered" value={formatDate(caseRecord.entryDate)} />
         </dl>
       </div>
@@ -678,10 +682,10 @@ export default async function CaseDetailPage({
         <section className="mb-6 rounded-xl border border-lime-200 bg-lime-50/50 p-5">
           <h2 className="mb-1 text-sm font-semibold text-slate-900">{label("TRY_IN")}</h2>
           <p className="mb-3 text-sm text-slate-500">
-            The print is with the doctor for the try-in. When the new scans come back, upload them:
-            the case goes to {label("MATCHING")}
+            The print is with the doctor for the try-in. If new scans come back, upload them here
+            (with the new due date): the case goes to {label("MATCHING")}
             {caseRecord.matchingBy ? ` (${caseRecord.matchingBy})` : ""}, then back to the designer
-            for the redesign.
+            for the redesign. Otherwise use &quot;Move to status&quot; below.
           </p>
           <form action={completeTryInAction} className="flex flex-col gap-4">
             <input type="hidden" name="caseId" value={caseRecord.id} />
@@ -1037,6 +1041,12 @@ export default async function CaseDetailPage({
                   ))}
               </select>
             </label>
+            {caseRecord.status === "TRY_IN" && (
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                New due date
+                <DateField name="newDueDate" />
+              </label>
+            )}
             <button
               type="submit"
               className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
@@ -1047,6 +1057,7 @@ export default async function CaseDetailPage({
           <p className="mt-2 text-xs text-slate-500">
             Only changes the status. The usual automatic steps (like review emails) don&apos;t run;
             roles set to be notified for the new status are told.
+            {caseRecord.status === "TRY_IN" && " Coming back from the try-in, give the case its new due date (not needed if it's delivered)."}
           </p>
         </section>
       )}

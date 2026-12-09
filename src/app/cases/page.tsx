@@ -361,7 +361,7 @@ export default async function CasesPage({
               : dueSoonDays === 1
                 ? "due by tomorrow"
                 : `due within ${dueSoonDays} days`}
-            , or no progress from the designer for {staleDays}+ days. They&apos;re shown first,
+            , no progress from the designer for {staleDays}+ days, or no shade. They&apos;re shown first,
             in red.
           </span>
         </p>

@@ -55,6 +55,7 @@ export function getCaseAlert(
     ibarDoneAt: Date | null;
     updatedAt: Date;
     tryInDoneAt?: Date | null;
+    shade?: string | null;
   },
   now: Date = new Date(),
   options: AlertOptions = DEFAULT_ALERT_OPTIONS,
@@ -77,6 +78,9 @@ export function getCaseAlert(
       }
     }
   }
+
+  // Every case needs its shade.
+  if ("shade" in c && !c.shade?.trim()) return { label: "No shade" };
 
   if (activeDesignerId(c) && WAITING_ON_DESIGNER.includes(status)) {
     const idleDays = Math.floor(
