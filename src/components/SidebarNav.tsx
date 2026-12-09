@@ -23,6 +23,7 @@ import {
   HandCoins,
   Boxes,
   SlidersHorizontal,
+  ChartColumn,
 } from "lucide-react";
 
 // `show` and `team` are decided on the server from the user's permissions.
@@ -34,6 +35,7 @@ const LINKS = [
   { href: "/doctors", label: "Doctors", icon: Stethoscope, group: "work" },
   { href: "/earnings", label: "My earnings", icon: Wallet, group: "money" },
   { href: "/reports", label: "Reports", icon: FileSpreadsheet, group: "money" },
+  { href: "/analytics", label: "Analytics", icon: ChartColumn, group: "money" },
   { href: "/invoices", label: "Invoices", icon: Receipt, group: "money" },
   { href: "/payments", label: "Payments", icon: HandCoins, group: "money" },
   { href: "/expenses", label: "Expenses", icon: Banknote, group: "money" },

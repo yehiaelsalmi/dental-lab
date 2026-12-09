@@ -1,0 +1,173 @@
+import { prisma } from "@/lib/prisma";
+import { computeTotals, getReportCases } from "@/lib/reporting";
+import { countedOverheadsForMonth, currentMonthKey, monthLabel, monthStart } from "@/lib/overheads";
+import { doctorBalances } from "@/lib/payments";
+import { findStatus, getAllStatuses } from "@/lib/statuses";
+import { getMoneyStartMonth } from "@/lib/moneyStart";
+
+const DAY = 86_400_000;
+
+function shift(key: string, by: number): string {
+  const d = monthStart(key);
+  d.setUTCMonth(d.getUTCMonth() + by);
+  return d.toISOString().slice(0, 7);
+}
+
+const keyOf = (d: Date) => d.toISOString().slice(0, 7);
+const units = (c: { unitsUpper: number | null; unitsLower: number | null }) => (c.unitsUpper ?? 0) + (c.unitsLower ?? 0);
+
+// Delivered on time: on or before the due day.
+function onTime(c: { deliveredAt: Date | null; dueDate: Date | null }): boolean {
+  return !!c.deliveredAt && !!c.dueDate && c.deliveredAt.getTime() < c.dueDate.getTime() + DAY;
+}
+
+export async function getAnalytics() {
+  const current = currentMonthKey();
+  // From the lab's first month with a delivered case or an expense (or the
+  // money start month), at most the last 12 months: no empty months and no
+  // made-up losses from salaries before the lab used the system.
+  const [firstCase, firstExpense, startKey] = await Promise.all([
+    prisma.case.findFirst({ where: { deliveredAt: { not: null } }, orderBy: { deliveredAt: "asc" }, select: { deliveredAt: true } }),
+    prisma.expense.findFirst({ orderBy: { month: "asc" }, select: { month: true } }),
+    getMoneyStartMonth(),
+  ]);
+  const firsts = [firstCase?.deliveredAt, firstExpense?.month].filter((d): d is Date => !!d).map(keyOf).sort();
+  let firstKey = firsts[0] ?? current;
+  if (startKey && startKey > firstKey) firstKey = startKey;
+  const oldest = shift(current, -11);
+  if (firstKey < oldest) firstKey = oldest;
+  if (firstKey > current) firstKey = current;
+  const months: string[] = [];
+  for (let k = firstKey; k <= current; k = shift(k, 1)) months.push(k);
+  const from = monthStart(months[0]);
+  const now = new Date();
+  const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+  const [delivered, statuses, open, reviews, problems, recentEntries] = await Promise.all([
+    getReportCases(), // delivered, from the money start month (Lab settings) on
+    getAllStatuses(),
+    prisma.case.findMany({ where: { status: { not: "DELIVERED" } }, select: { id: true, status: true, dueDate: true } }),
+    prisma.caseReview.findMany({
+      where: { createdAt: { gte: monthStart(shift(current, -5)) } },
+      select: {
+        decision: true,
+        case: { select: { assignedDesigner: { select: { id: true, name: true } }, firstDesigner: { select: { id: true, name: true } }, tryInDoneAt: true } },
+      },
+    }),
+    prisma.caseProblem.findMany({ where: { createdAt: { gte: monthStart(shift(current, -5)) } }, select: { status: true, solvedAt: true } }),
+    prisma.case.findMany({
+      where: { entryDate: { gte: new Date(now.getTime() - 120 * DAY) } },
+      select: { entryDate: true, doctorId: true, doctor: { select: { name: true } } },
+    }),
+  ]);
+  const inWindow = delivered.filter((c) => c.deliveredAt && c.deliveredAt >= from);
+
+  // ---- Money per month
+  const money = await Promise.all(
+    months.map(async (key) => {
+      const cases = inWindow.filter((c) => keyOf(c.deliveredAt!) === key);
+      const totals = computeTotals(cases);
+      const o = await countedOverheadsForMonth(key);
+      return {
+        key,
+        label: monthLabel(key),
+        cases: cases.length,
+        units: cases.reduce((s, c) => s + units(c), 0),
+        revenue: totals.price,
+        net: totals.profit - o.expenseTotal - o.salaryTotal,
+        turnaround: cases.length ? cases.reduce((s, c) => s + (c.deliveredAt!.getTime() - c.entryDate.getTime()) / DAY, 0) / cases.length : 0,
+        withDue: cases.filter((c) => c.dueDate).length,
+        onTime: cases.filter(onTime).length,
+      };
+    })
+  );
+
+  // ---- Doctors: top by revenue over the last 3 months
+  const last3 = new Set(months.slice(-3));
+  const byDoctor = new Map<string, { name: string; revenue: number; cases: number; units: number }>();
+  for (const c of inWindow) {
+    if (!last3.has(keyOf(c.deliveredAt!))) continue;
+    const row = byDoctor.get(c.doctorId) ?? { name: c.doctor.name, revenue: 0, cases: 0, units: 0 };
+    row.revenue += c.totalPrice ?? 0;
+    row.cases += 1;
+    row.units += units(c);
+    byDoctor.set(c.doctorId, row);
+  }
+  const topDoctors = [...byDoctor.entries()]
+    .map(([id, d]) => ({ id, ...d }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 10);
+
+  const owing = (await doctorBalances())
+    .filter((d) => d.balance > 0)
+    .sort((a, b) => b.balance - a.balance)
+    .slice(0, 10);
+
+  // Doctors sending fewer cases: last 60 days vs the 60 days before.
+  const cut = now.getTime() - 60 * DAY;
+  const trend = new Map<string, { name: string; recent: number; before: number }>();
+  for (const c of recentEntries) {
+    const row = trend.get(c.doctorId) ?? { name: c.doctor.name, recent: 0, before: 0 };
+    if (c.entryDate.getTime() >= cut) row.recent += 1;
+    else row.before += 1;
+    trend.set(c.doctorId, row);
+  }
+  const dropping = [...trend.entries()]
+    .map(([id, t]) => ({ id, ...t }))
+    .filter((t) => t.before >= 2 && t.recent <= t.before / 2)
+    .sort((a, b) => b.before - b.recent - (a.before - a.recent))
+    .slice(0, 10);
+
+  // ---- Speed
+  const last3Cases = inWindow.filter((c) => last3.has(keyOf(c.deliveredAt!)));
+  const avgTurnaround = last3Cases.length
+    ? last3Cases.reduce((s, c) => s + (c.deliveredAt!.getTime() - c.entryDate.getTime()) / DAY, 0) / last3Cases.length
+    : null;
+  const due3 = last3Cases.filter((c) => c.dueDate);
+  const onTimeRate = due3.length ? due3.filter(onTime).length / due3.length : null;
+  const overdue = open.filter((c) => c.dueDate && c.dueDate < todayStart);
+  const overdueByStatus = [...overdue.reduce((m, c) => m.set(c.status, (m.get(c.status) ?? 0) + 1), new Map<string, number>())]
+    .map(([status, count]) => ({ status, label: findStatus(statuses, status).label, count }))
+    .sort((a, b) => b.count - a.count);
+
+  // ---- Quality (last 6 months)
+  const byDesigner = new Map<string, { name: string; total: number; changes: number }>();
+  for (const r of reviews) {
+    const designer = r.case.assignedDesigner ?? r.case.firstDesigner;
+    if (!designer) continue;
+    const row = byDesigner.get(designer.id) ?? { name: designer.name, total: 0, changes: 0 };
+    row.total += 1;
+    if (r.decision === "CHANGES_REQUESTED") row.changes += 1;
+    byDesigner.set(designer.id, row);
+  }
+  const designerQuality = [...byDesigner.entries()]
+    .map(([id, d]) => ({ id, ...d, rate: d.total ? d.changes / d.total : 0 }))
+    .sort((a, b) => b.rate - a.rate || b.total - a.total);
+  const problemsByStatus = [...problems.reduce((m, p) => m.set(p.status, (m.get(p.status) ?? 0) + 1), new Map<string, number>())]
+    .map(([status, count]) => ({ status, label: findStatus(statuses, status).label, count }))
+    .sort((a, b) => b.count - a.count);
+  const openProblems = await prisma.caseProblem.count({ where: { solvedAt: null } });
+  const reviewTotal = reviews.length;
+  const changesTotal = reviews.filter((r) => r.decision === "CHANGES_REQUESTED").length;
+
+  return {
+    months: money,
+    thisMonth: money[money.length - 1],
+    lastMonth: money[money.length - 2] ?? { ...money[money.length - 1], revenue: 0, net: 0, cases: 0, units: 0 },
+    topDoctors,
+    owing,
+    dropping,
+    avgTurnaround,
+    onTimeRate,
+    dueCount: due3.length,
+    overdueCount: overdue.length,
+    overdueByStatus,
+    designerQuality,
+    problemsByStatus,
+    openProblems,
+    reviewTotal,
+    changesTotal,
+    periodStart: monthLabel(months[0]),
+  };
+}
+

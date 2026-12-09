@@ -15,6 +15,7 @@ function visibleLinks(access: Access): NavHref[] {
     // Leaders who see all money use Reports instead.
     ["/earnings", can(access, "money.viewOwn") && !can(access, "money.viewAll")],
     ["/reports", can(access, "page.reports")],
+    ["/analytics", can(access, "page.analytics")],
     ["/invoices", can(access, "page.invoices")],
     ["/expenses", can(access, "page.expenses")],
     ["/payments", can(access, "money.payments")],

@@ -37,6 +37,7 @@ export const PERMISSIONS = [
   { key: "page.ceramists", group: "Pages", label: "Ceramists page" },
   { key: "page.team", group: "Pages", label: "Team pages for other roles (e.g. Milling, Technician)" },
   { key: "page.reports", group: "Pages", label: "Reports" },
+  { key: "page.analytics", group: "Pages", label: "Analytics: charts of money, doctors, speed and quality" },
   { key: "page.invoices", group: "Pages", label: "Invoices" },
   { key: "page.users", group: "Pages", label: "Users" },
   { key: "page.roles", group: "Pages", label: "Roles" },

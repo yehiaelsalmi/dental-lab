@@ -222,6 +222,7 @@ model Case {
   printRecords  PrintRecord[]
   inventoryUses InventoryMovement[]
   media         CaseMedia[]
+  statusChanges CaseStatusChange[]
 }
 
 model CaseUnit {
@@ -652,4 +653,18 @@ model CaseMedia {
   createdAt   DateTime @default(now())
 
   @@index([caseId])
+}
+
+// Every status change of a case, recorded automatically (see lib/prisma.ts),
+// for analytics such as time spent in each stage.
+model CaseStatusChange {
+  id         String   @id @default(cuid())
+  caseId     String
+  case       Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  fromStatus String?
+  toStatus   String
+  changedAt  DateTime @default(now())
+
+  @@index([caseId])
+  @@index([changedAt])
 }
