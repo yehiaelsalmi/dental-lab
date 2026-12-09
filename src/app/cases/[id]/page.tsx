@@ -40,6 +40,7 @@ import { CaseMediaAdder } from "@/components/CaseMediaAdder";
 import { durationText } from "@/lib/media";
 import { getLabSettings } from "@/lib/labSettings";
 import { DateField } from "@/components/DateField";
+import { StockPicker } from "@/components/StockPicker";
 import { undoUse, useForCase } from "@/app/inventory/actions";
 import { ADJUSTMENT_KINDS, type AdjustmentKind } from "@/lib/adjustments";
 import { CASE_SUBFOLDERS, uploadSubfolder, type CaseSubfolder } from "@/lib/caseFolders";
@@ -596,7 +597,7 @@ export default async function CaseDetailPage({
         <section className="mb-6 rounded-xl border border-brand/25 bg-brand-soft/50 p-5">
           <h2 className="mb-1 text-sm font-semibold text-slate-900">Materials used</h2>
           <p className="mb-3 text-xs text-slate-500">
-            Scan the block you milled from (or pick it) and enter how many units you milled. Pieces are taken off the stock straight away.
+            Pick the material, then the block (or just scan the block&apos;s label), and enter how many units you milled. Pieces are taken off the stock straight away.
           </p>
           {used && <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Taken from stock.</p>}
           {caseRecord.inventoryUses.length > 0 && (
@@ -635,29 +636,24 @@ export default async function CaseDetailPage({
             </ul>
           )}
           {canUseStock && (
-            <form action={useForCase} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_90px_1fr_auto] sm:items-end">
+            <form action={useForCase} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:items-end lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_90px_minmax(0,1fr)_auto]">
               <input type="hidden" name="caseId" value={caseRecord.id} />
-              <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-                Block / material
-                <select name="pick" defaultValue="" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
-                  <option value="">Pick, or scan its label →</option>
-                  {stock.map((i) =>
-                    i.trackBlocks ? (
-                      <optgroup key={i.id} label={`${itemLabel(i)} (${stockText(i)})`}>
-                        {i.blocks.map((b) => (
-                          <option key={b.id} value={`block:${b.id}`}>
-                            {blockLabel(b)}{b.name ? ` (${b.code})` : ""} · {b.unitsMilled ? `${b.unitsMilled} units milled so far` : "new"}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : (
-                      <option key={i.id} value={`item:${i.id}`} disabled={i.quantity === 0}>
-                        {itemLabel(i)} — {stockText(i)} in stock
-                      </option>
-                    )
-                  )}
-                </select>
-              </label>
+              <StockPicker
+                items={stock.map((i) => ({
+                  id: i.id,
+                  label: itemLabel(i),
+                  stock: `${stockText(i)}${i.trackBlocks ? "" : " in stock"}`,
+                  trackBlocks: i.trackBlocks,
+                  quantity: i.quantity,
+                  // Blocks already in use first, so the one on the machine is on top.
+                  blocks: [...i.blocks]
+                    .sort((a, b) => Number(b.unitsMilled > 0) - Number(a.unitsMilled > 0))
+                    .map((b) => ({
+                      id: b.id,
+                      label: `${blockLabel(b)}${b.name ? ` (${b.code})` : ""} · ${b.unitsMilled ? `${b.unitsMilled} units milled so far` : "new"}`,
+                    })),
+                }))}
+              />
               <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                 Units milled / pieces
                 <input name="quantity" type="number" min={1} step={1} defaultValue={1} required className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" />
@@ -669,7 +665,7 @@ export default async function CaseDetailPage({
               <button type="submit" className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-hover">
                 Take from stock
               </button>
-              <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-4">
+              <label className="flex items-center gap-2 text-xs text-slate-600 sm:col-span-2 lg:col-span-5">
                 <input type="checkbox" name="blockDone" className="h-4 w-4 accent-brand" />
                 This finished the block (it&apos;s taken out of stock)
               </label>

@@ -60,6 +60,11 @@ export const getLabSettings = cache(async (): Promise<LabSettings> => {
     where: { key: { in: Object.values(LAB_SETTING_KEYS) } },
   });
   const get = (key: string) => rows.find((r) => r.key === key)?.value;
+  // By default, try-in and statuses like "Suspended" / "On hold" pause the due
+  // date (the case is with the doctor or stopped). Changeable in Lab settings.
+  const holdStatuses = (await prisma.customStatus.findMany({ select: { key: true, label: true } }))
+    .filter((s) => /suspend|on hold|hold/i.test(s.label))
+    .map((s) => s.key);
   const name = get(LAB_SETTING_KEYS.name)?.trim() || LAB_NAME;
   return {
     name,
@@ -74,7 +79,7 @@ export const getLabSettings = cache(async (): Promise<LabSettings> => {
     dueSoonDays: wholeNumber(get(LAB_SETTING_KEYS.dueSoonDays), 1, 0),
     pausedStatuses: (() => {
       const saved = get(LAB_SETTING_KEYS.pausedStatuses);
-      if (saved == null) return ["TRY_IN"];
+      if (saved == null) return ["TRY_IN", ...holdStatuses];
       try {
         const list = JSON.parse(saved);
         return Array.isArray(list) ? list.filter((s): s is string => typeof s === "string") : ["TRY_IN"];
