@@ -4,6 +4,7 @@ import { countedOverheadsForMonth, currentMonthKey, monthLabel, monthStart } fro
 import { doctorBalances } from "@/lib/payments";
 import { findStatus, getAllStatuses } from "@/lib/statuses";
 import { getMoneyStartMonth } from "@/lib/moneyStart";
+import { getLabSettings } from "@/lib/labSettings";
 
 const DAY = 86_400_000;
 
@@ -46,7 +47,7 @@ export async function getAnalytics() {
   const [delivered, statuses, open, reviews, problems, recentEntries] = await Promise.all([
     getReportCases(), // delivered, from the money start month (Lab settings) on
     getAllStatuses(),
-    prisma.case.findMany({ where: { status: { not: "DELIVERED" } }, select: { id: true, status: true, dueDate: true } }),
+    prisma.case.findMany({ where: { status: { notIn: ["DELIVERED", "COMPLETED"] } }, select: { id: true, status: true, dueDate: true, tryInDoneAt: true } }),
     prisma.caseReview.findMany({
       where: { createdAt: { gte: monthStart(shift(current, -5)) } },
       select: {
@@ -125,7 +126,12 @@ export async function getAnalytics() {
     : null;
   const due3 = last3Cases.filter((c) => c.dueDate);
   const onTimeRate = due3.length ? due3.filter(onTime).length / due3.length : null;
-  const overdue = open.filter((c) => c.dueDate && c.dueDate < todayStart);
+  // Not counted while the case is with the doctor (e.g. try-in; Lab settings).
+  const { pausedStatuses } = await getLabSettings();
+  // Nor cases back from the try-in still on their old due date (they need a new one).
+  const overdue = open.filter(
+    (c) => !pausedStatuses.includes(c.status) && c.dueDate && c.dueDate < todayStart && !(c.tryInDoneAt && c.dueDate < c.tryInDoneAt)
+  );
   const overdueByStatus = [...overdue.reduce((m, c) => m.set(c.status, (m.get(c.status) ?? 0) + 1), new Map<string, number>())]
     .map(([status, count]) => ({ status, label: findStatus(statuses, status).label, count }))
     .sort((a, b) => b.count - a.count);

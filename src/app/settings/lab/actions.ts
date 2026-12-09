@@ -48,6 +48,10 @@ export async function saveLabSettings(formData: FormData) {
     setSetting(LAB_SETTING_KEYS.invoiceFooter, text("invoiceFooter")),
     setSetting(LAB_SETTING_KEYS.staleDays, String(staleDays)),
     setSetting(LAB_SETTING_KEYS.dueSoonDays, String(dueSoonDays)),
+    setSetting(
+      LAB_SETTING_KEYS.pausedStatuses,
+      JSON.stringify([...new Set(formData.getAll("pausedStatuses").map(String).filter((s) => /^[A-Za-z0-9_-]{1,60}$/.test(s)))])
+    ),
     setSetting(LAB_SETTING_KEYS.paymentMethods, paymentMethods.join("\n")),
   ]);
   if (logoDataUrl) await setSetting(LAB_SETTING_KEYS.logo, logoDataUrl);

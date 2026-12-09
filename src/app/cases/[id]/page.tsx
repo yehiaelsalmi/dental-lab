@@ -38,6 +38,8 @@ import { problemStatuses } from "@/lib/problems";
 import { blockLabel, itemLabel, stockText } from "@/lib/inventory";
 import { CaseMediaAdder } from "@/components/CaseMediaAdder";
 import { durationText } from "@/lib/media";
+import { getLabSettings } from "@/lib/labSettings";
+import { DateField } from "@/components/DateField";
 import { undoUse, useForCase } from "@/app/inventory/actions";
 import { ADJUSTMENT_KINDS, type AdjustmentKind } from "@/lib/adjustments";
 import { CASE_SUBFOLDERS, uploadSubfolder, type CaseSubfolder } from "@/lib/caseFolders";
@@ -99,6 +101,7 @@ export default async function CaseDetailPage({
   const { error, used } = await searchParams;
   const access = await requireAccess();
   const userId = access.userId;
+  const lab = await getLabSettings();
 
   const caseRecord = await prisma.case.findUnique({
     where: { id },
@@ -270,7 +273,7 @@ export default async function CaseDetailPage({
           <Fact
             label="Due"
             value={caseRecord.dueDate ? formatDate(caseRecord.dueDate) : "-"}
-            tone={!caseRecord.deliveredAt && isPastDue(caseRecord.dueDate) ? "alert" : undefined}
+            tone={!caseRecord.deliveredAt && !lab.pausedStatuses.includes(status) && isPastDue(caseRecord.dueDate) ? "alert" : undefined}
           />
           <Fact label="Units (upper / lower)" value={`${caseRecord.unitsUpper ?? "-"} / ${caseRecord.unitsLower ?? "-"}`} />
           <Fact label="System · Shade" value={`${caseRecord.system ?? "-"} · ${caseRecord.shade ?? "-"}`} />
@@ -683,6 +686,11 @@ export default async function CaseDetailPage({
           <form action={completeTryInAction} className="flex flex-col gap-4">
             <input type="hidden" name="caseId" value={caseRecord.id} />
             <DirectFileField name="scanFiles" purpose="tryInScans" caseId={caseRecord.id} caseName={caseRecord.patientName} required multiple hint="The new scans (you can pick several files)" />
+            <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium text-slate-700">
+              New due date
+              <DateField name="newDueDate" required />
+              <span className="text-xs font-normal text-slate-500">The case is back at the lab: when is it due now?</span>
+            </label>
             <PendingSubmitButton overlay pendingText="Uploading the new scans..." className="self-start rounded-lg bg-lime-700 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-lime-800">
               New scans uploaded: send to {label("MATCHING")}
             </PendingSubmitButton>

@@ -2,6 +2,7 @@ export type EarningItem = { label: string; amount: number | null; done: boolean 
 
 type EarningFields = {
   status: string;
+  deliveredAt: Date | null;
   printForTryIn?: boolean;
   ibarDesignerId: string | null;
   ibarDoneAt: Date | null;
@@ -20,7 +21,8 @@ type EarningFields = {
 // amount is due). Uses the amounts locked onto the case.
 export function earningsOnCase(c: EarningFields, userId: string): EarningItem[] {
   // Nothing is earned until the case is delivered.
-  const done = c.status === "DELIVERED";
+  // (Delivered once is enough: moving it back later doesn't undo it.)
+  const done = !!c.deliveredAt;
   const items: EarningItem[] = [];
 
   if (c.firstDesignerId === userId) {

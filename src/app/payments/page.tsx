@@ -194,7 +194,7 @@ async function DoctorsMonth({ month }: { month: string }) {
   const range = { gte: notBeforeStart(monthStart(month), await getMoneyStart()), lt: nextMonthStart(month) };
   const [balances, delivered, payments] = await Promise.all([
     doctorBalances(),
-    prisma.case.groupBy({ by: ["doctorId"], where: { status: "DELIVERED", deliveredAt: range }, _sum: { totalPrice: true }, _count: { _all: true } }),
+    prisma.case.groupBy({ by: ["doctorId"], where: { deliveredAt: range }, _sum: { totalPrice: true }, _count: { _all: true } }),
     prisma.doctorPayment.findMany({ where: { paidAt: range }, include: { doctor: { select: { name: true } } }, orderBy: { paidAt: "asc" } }),
   ]);
   const rows = balances
@@ -278,7 +278,7 @@ async function TeamMonth({ month }: { month: string }) {
     staffBalances(),
     prisma.staffPayment.findMany({ where: { paidAt: range }, include: { user: { select: { name: true } } }, orderBy: { paidAt: "asc" } }),
     // What the team earned this month: their fees on cases delivered in it.
-    prisma.case.findMany({ where: { status: "DELIVERED", deliveredAt: range }, include: { assignments: { include: { role: true } } } }),
+    prisma.case.findMany({ where: { deliveredAt: range }, include: { assignments: { include: { role: true } } } }),
   ]);
   const rows = balances
     .map((u) => {

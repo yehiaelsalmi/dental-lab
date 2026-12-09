@@ -129,7 +129,7 @@ export default async function AnalyticsPage() {
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <StatTile label="Average time to deliver" value={days(a.avgTurnaround)} hint="Entry to delivery, last 3 months" />
           <StatTile label="Delivered on time" value={pct(a.onTimeRate)} hint={`Of ${a.dueCount} cases with a due date, last 3 months`} />
-          <StatTile label="Overdue now" value={count(a.overdueCount)} tone={a.overdueCount > 0 ? "alert" : undefined} hint="Not delivered, past the due date" />
+          <StatTile label="Overdue now" value={count(a.overdueCount)} tone={a.overdueCount > 0 ? "alert" : undefined} hint="Past the due date (not counting try-in / with the doctor)" />
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Average days to deliver, per month" sub="From entry to delivery, for the cases delivered each month.">

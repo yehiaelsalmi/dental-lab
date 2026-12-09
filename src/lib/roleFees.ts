@@ -14,12 +14,12 @@ export async function refreshMaterialRoleFees(materialId: string): Promise<numbe
       role: { key: { in: [MATCHING_ROLE_KEY, MILLING_ROLE_KEY, IBAR_ROLE_KEY] } },
       case: { materials: { some: { materialId } } },
     },
-    include: { role: { select: { key: true } }, case: { select: { status: true } } },
+    include: { role: { select: { key: true } }, case: { select: { deliveredAt: true } } },
   });
 
   let updated = 0;
   for (const a of assignments) {
-    if (a.case.status === "DELIVERED" && a.fee != null) continue;
+    if (a.case.deliveredAt && a.fee != null) continue;
     const lines = await pricedLinesForCase(a.caseId);
     const fee =
       a.role.key === MATCHING_ROLE_KEY ? matchingFeeFor(lines) : a.role.key === IBAR_ROLE_KEY ? ibarFeeFor(lines) : millingFeeFor(lines);

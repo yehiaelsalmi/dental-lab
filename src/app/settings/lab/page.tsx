@@ -2,6 +2,7 @@ import { requirePermission } from "@/lib/access";
 import { getLabSettings } from "@/lib/labSettings";
 import { LabMark } from "@/components/LabMark";
 import { getMoneyStartMonth } from "@/lib/moneyStart";
+import { getStatuses } from "@/lib/statuses";
 import { currentMonthKey, monthLabel } from "@/lib/overheads";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 import { saveLabSettings, setMoneyStartAction } from "./actions";
@@ -22,6 +23,7 @@ export default async function LabSettingsPage({
     return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
   })();
   const lab = await getLabSettings();
+  const statuses = (await getStatuses()).filter((s) => s.key !== "DELIVERED" && s.key !== "COMPLETED");
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-8 sm:py-10">
@@ -114,6 +116,26 @@ export default async function LabSettingsPage({
               1 = due tomorrow, 0 = only due today. Overdue cases are always shown.
             </span>
           </label>
+          <fieldset className="flex flex-col gap-2 sm:col-span-2">
+            <legend className="mb-1 text-sm font-medium text-slate-700">Not overdue while the case is in</legend>
+            <p className="-mt-1 text-xs text-slate-500">
+              The case is with the doctor or on hold, so its due date doesn&apos;t count (no &quot;Overdue&quot; or &quot;Due soon&quot;).
+            </p>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+              {statuses.map((s) => (
+                <label key={s.key} className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    name="pausedStatuses"
+                    value={s.key}
+                    defaultChecked={lab.pausedStatuses.includes(s.key)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  {s.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </section>
 
         <section className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5">

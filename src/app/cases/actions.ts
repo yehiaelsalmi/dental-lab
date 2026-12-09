@@ -529,7 +529,12 @@ export async function markDelivered(caseId: string) {
     }
     await assertChecklistDone(caseId, caseRecord.status, await statusLabel(caseRecord.status));
 
-    await prisma.case.update({ where: { id: caseId }, data: { status: "DELIVERED", deliveredAt: new Date() } });
+    // Delivered again after being moved back: its money already counts in
+    // the month it was first delivered, so the date stays.
+    await prisma.case.update({
+      where: { id: caseId },
+      data: { status: "DELIVERED", ...(caseRecord.deliveredAt ? {} : { deliveredAt: new Date() }) },
+    });
     await notifyStatusWatchers(caseId, caseRecord.patientName, "DELIVERED", session.userId);
   } catch (error) {
     redirect(`/cases/${caseId}?error=${encodeURIComponent(errorMessage(error))}`);
@@ -564,7 +569,7 @@ export async function advanceProduction(caseId: string) {
 
     await prisma.case.update({
       where: { id: caseId },
-      data: { status: next, ...(next === "DELIVERED" ? { deliveredAt: new Date() } : {}) },
+      data: { status: next, ...(next === "DELIVERED" && !caseRecord.deliveredAt ? { deliveredAt: new Date() } : {}) },
     });
     await notifyStatusWatchers(caseId, caseRecord.patientName, next, session.userId);
     if (next === "TRY_IN") await notifyTryInReady(caseId, caseRecord.patientName, session.userId);
@@ -587,6 +592,9 @@ export async function completeTryIn(caseId: string, formData: FormData) {
     if (!caseRecord.driveFolderId) throw new Error("This case has no Drive folder to upload into.");
     const files = filesFrom(formData, "scanFiles");
     if (files.length === 0) throw new Error("Attach the new scans from the try-in.");
+    // Back at the lab after the try-in: it gets a new due date.
+    const newDue = String(formData.get("newDueDate") ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDue)) throw new Error("Pick the new due date for the case.");
     await assertChecklistDone(caseId, caseRecord.status, await statusLabel(caseRecord.status));
 
     for (const file of files) {
@@ -595,7 +603,7 @@ export async function completeTryIn(caseId: string, formData: FormData) {
     const next = await nextStatus("MATCHING");
     await prisma.case.update({
       where: { id: caseId },
-      data: { status: next, tryInDoneAt: new Date(), printForTryIn: false },
+      data: { status: next, tryInDoneAt: new Date(), printForTryIn: false, dueDate: new Date(`${newDue}T00:00:00Z`) },
     });
     await notifyStatusWatchers(caseId, caseRecord.patientName, next, session.userId);
     if (next === "MATCHING") {
@@ -855,7 +863,9 @@ export async function setCaseStatus(caseId: string, status: string) {
 
     await prisma.case.update({
       where: { id: caseId },
-      data: { status, deliveredAt: status === "DELIVERED" ? new Date() : null },
+      // Once delivered, a case keeps its delivery date (and its money stays in
+      // that month) even if it is moved to another status and back.
+      data: { status, ...(status === "DELIVERED" && !caseRecord.deliveredAt ? { deliveredAt: new Date() } : {}) },
     });
     await notifyStatusWatchers(caseId, caseRecord.patientName, status, session.userId);
   } catch (error) {

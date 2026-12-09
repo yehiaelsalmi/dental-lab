@@ -79,10 +79,11 @@ async function moveCasesOut(key: string, label: string, moveTo: string) {
   if (!target) {
     fail(`${inUse} case${inUse === 1 ? " is" : "s are"} in "${label}". Pick the status to move ${inUse === 1 ? "it" : "them"} to.`);
   }
-  await prisma.case.updateMany({
-    where: { status: key },
-    data: { status: target.key, ...(target.key === "DELIVERED" ? { deliveredAt: new Date() } : {}) },
-  });
+  if (target.key === "DELIVERED") {
+    // Cases delivered before keep their first delivery date.
+    await prisma.case.updateMany({ where: { status: key, deliveredAt: null }, data: { status: target.key, deliveredAt: new Date() } });
+  }
+  await prisma.case.updateMany({ where: { status: key }, data: { status: target.key } });
 }
 
 // Statuses listed after it move up to take its place.

@@ -12,7 +12,8 @@ export async function getReportCases(month?: string) {
   const from = month ? notBeforeStart(monthStart(month), start) : start;
   return prisma.case.findMany({
     where: {
-      status: "DELIVERED",
+      // Counted once delivered, in the month first delivered, even if the
+      // case was moved to another status afterwards.
       deliveredAt: month ? { gte: from!, lt: nextMonthStart(month) } : from ? { gte: from } : { not: null },
     },
     orderBy: { deliveredAt: "desc" },
@@ -33,7 +34,7 @@ export async function getReportCases(month?: string) {
 // listed in Reports without counting their money.
 export async function getUndeliveredCases(month?: string) {
   return prisma.case.findMany({
-    where: { status: { not: "DELIVERED" }, ...(month ? { entryDate: { lt: nextMonthStart(month) } } : {}) },
+    where: { deliveredAt: null, ...(month ? { entryDate: { lt: nextMonthStart(month) } } : {}) },
     orderBy: { entryDate: "desc" },
     include: { doctor: true },
   });

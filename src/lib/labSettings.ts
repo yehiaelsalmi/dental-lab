@@ -12,6 +12,7 @@ export const LAB_SETTING_KEYS = {
   invoiceFooter: "invoice.footer",
   staleDays: "alerts.staleDays",
   dueSoonDays: "alerts.dueSoonDays",
+  pausedStatuses: "alerts.pausedStatuses", // JSON list of status keys
   paymentMethods: "payments.methods", // one per line
 } as const;
 
@@ -29,6 +30,8 @@ export type LabSettings = {
   staleDays: number;
   // Cases due within this many days (1 = tomorrow) are flagged.
   dueSoonDays: number;
+  // Statuses where the case is with the doctor (e.g. try-in): not overdue.
+  pausedStatuses: string[];
   // Choices for "Method" on payments.
   paymentMethods: string[];
 };
@@ -69,6 +72,16 @@ export const getLabSettings = cache(async (): Promise<LabSettings> => {
     invoiceFooter: get(LAB_SETTING_KEYS.invoiceFooter) ?? "",
     staleDays: wholeNumber(get(LAB_SETTING_KEYS.staleDays), 2, 1),
     dueSoonDays: wholeNumber(get(LAB_SETTING_KEYS.dueSoonDays), 1, 0),
+    pausedStatuses: (() => {
+      const saved = get(LAB_SETTING_KEYS.pausedStatuses);
+      if (saved == null) return ["TRY_IN"];
+      try {
+        const list = JSON.parse(saved);
+        return Array.isArray(list) ? list.filter((s): s is string => typeof s === "string") : ["TRY_IN"];
+      } catch {
+        return ["TRY_IN"];
+      }
+    })(),
     paymentMethods: (() => {
       const saved = get(LAB_SETTING_KEYS.paymentMethods);
       const list = saved == null ? [] : parsePaymentMethods(saved);

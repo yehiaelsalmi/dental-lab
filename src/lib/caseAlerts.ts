@@ -2,8 +2,21 @@ import type { CaseStatus } from "@/lib/constants";
 import { activeDesignerId } from "@/lib/caseFlow";
 
 // Defaults; the Lab Leader can change both on Lab Settings.
-export const DEFAULT_ALERT_OPTIONS = { staleDays: 2, dueSoonDays: 1 };
-export type AlertOptions = typeof DEFAULT_ALERT_OPTIONS;
+// pausedStatuses: while a case is in one of these (e.g. at the doctor for a
+// try-in) its due date doesn't count: it's not overdue or due soon.
+export const DEFAULT_PAUSED_STATUSES = ["TRY_IN"];
+export const DEFAULT_ALERT_OPTIONS: AlertOptions = { staleDays: 2, dueSoonDays: 1, pausedStatuses: DEFAULT_PAUSED_STATUSES };
+export type AlertOptions = { staleDays: number; dueSoonDays: number; pausedStatuses: string[] };
+
+// Overdue: not delivered, not paused, and the due day is before today.
+export function isOverdue(
+  c: { status: string; dueDate: Date | null; deliveredAt?: Date | null },
+  pausedStatuses: string[],
+  now: Date = new Date()
+): boolean {
+  if (!c.dueDate || c.status === "DELIVERED" || c.status === "COMPLETED" || pausedStatuses.includes(c.status)) return false;
+  return c.dueDate.toISOString().slice(0, 10) < new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(now);
+}
 
 const LAB_TIME_ZONE = "Africa/Cairo";
 const FINISHED: CaseStatus[] = ["COMPLETED", "DELIVERED"];
@@ -41,6 +54,7 @@ export function getCaseAlert(
     ibarDesignerId: string | null;
     ibarDoneAt: Date | null;
     updatedAt: Date;
+    tryInDoneAt?: Date | null;
   },
   now: Date = new Date(),
   options: AlertOptions = DEFAULT_ALERT_OPTIONS,
@@ -48,8 +62,12 @@ export function getCaseAlert(
   const status = c.status as CaseStatus;
   if (FINISHED.includes(status)) return null;
 
-  if (c.dueDate) {
+  if (c.dueDate && !options.pausedStatuses.includes(c.status)) {
     const today = labDateKey(now);
+    // Back from the try-in but still on the due date from before it.
+    if (c.tryInDoneAt && c.dueDate.toISOString().slice(0, 10) < labDateKey(c.tryInDoneAt) && c.dueDate.toISOString().slice(0, 10) < today) {
+      return { label: "Needs a new due date" };
+    }
     const due = c.dueDate.toISOString().slice(0, 10);
     if (due < today) return { label: "Overdue" };
     if (due === today) return { label: "Due today" };

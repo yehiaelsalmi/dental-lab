@@ -134,9 +134,9 @@ export default async function CasesPage({
   // Cases due by tomorrow or stuck with a designer go on top, in red; each
   // group keeps the chosen sort order.
   const now = new Date();
-  const { staleDays, dueSoonDays } = await getLabSettings();
+  const { staleDays, dueSoonDays, pausedStatuses } = await getLabSettings();
   const alerts = new Map(
-    sortedCases.map((c) => [c.id, getCaseAlert(c, now, { staleDays, dueSoonDays })]),
+    sortedCases.map((c) => [c.id, getCaseAlert(c, now, { staleDays, dueSoonDays, pausedStatuses })]),
   );
   const visibleCases = [
     ...sortedCases.filter((c) => alerts.get(c.id)),

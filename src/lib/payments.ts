@@ -43,14 +43,14 @@ export async function doctorBalances(doctorId?: string): Promise<DoctorBalance[]
   const where = doctorId ? { doctorId } : {};
   // Only what's from the money start month on (Lab settings) counts.
   const start = await getMoneyStart();
-  const delivered = { ...where, status: "DELIVERED", ...(start ? { deliveredAt: { gte: start } } : {}) };
+  const delivered = { ...where, deliveredAt: start ? { gte: start } : { not: null } };
   const [doctors, priced, unpriced, inProgress, payments] = await Promise.all([
     prisma.doctor.findMany({ where: doctorId ? { id: doctorId } : {}, orderBy: { name: "asc" } }),
     prisma.case.groupBy({ by: ["doctorId"], where: delivered, _sum: { totalPrice: true }, _count: { _all: true } }),
     prisma.case.groupBy({ by: ["doctorId"], where: { ...delivered, totalPrice: null }, _count: { _all: true } }),
     prisma.case.groupBy({
       by: ["doctorId"],
-      where: { ...where, status: { not: "DELIVERED" } },
+      where: { ...where, deliveredAt: null },
       _sum: { totalPrice: true },
       _count: { _all: true },
     }),
@@ -161,8 +161,8 @@ export async function staffCaseEarnings(userId: string) {
     .map((c) => ({ c, items: earningsOnCase(c, userId) }))
     .filter((r) => r.items.length > 0)
     .sort((a, b) => {
-      const da = a.c.status === "DELIVERED" ? (a.c.deliveredAt?.getTime() ?? 0) : -1;
-      const db = b.c.status === "DELIVERED" ? (b.c.deliveredAt?.getTime() ?? 0) : -1;
+      const da = a.c.deliveredAt?.getTime() ?? -1;
+      const db = b.c.deliveredAt?.getTime() ?? -1;
       return db - da; // delivered first, newest delivery on top; others keep their order
     });
 }
@@ -171,7 +171,7 @@ export async function staffCaseEarnings(userId: string) {
 // up), newest delivery first, with totals. For their payments page and PDF.
 export async function deliveredEarnings(userId: string) {
   const rows = (await staffCaseEarnings(userId))
-    .filter(({ c }) => c.status === "DELIVERED")
+    .filter(({ c }) => c.deliveredAt)
     .map(({ c, items }) => ({
       c,
       amount: items.reduce((a, i) => a + (i.amount ?? 0), 0),

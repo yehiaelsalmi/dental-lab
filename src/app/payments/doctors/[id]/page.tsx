@@ -149,11 +149,11 @@ export default async function DoctorPaymentsPage({
                   <StatusBadge status={c.status} />
                 </div>
                 <span
-                  className={c.totalPrice == null ? "text-amber-600" : c.status === "DELIVERED" ? "text-slate-900" : "text-slate-400"}
-                  title={c.status === "DELIVERED" ? undefined : "Not counted until the case is delivered"}
+                  className={c.totalPrice == null ? "text-amber-600" : c.deliveredAt ? "text-slate-900" : "text-slate-400"}
+                  title={c.deliveredAt ? undefined : "Not counted until the case is delivered"}
                 >
                   {c.totalPrice == null ? "No price" : formatEGP(c.totalPrice)}
-                  {c.status !== "DELIVERED" && c.totalPrice != null && " (not delivered)"}
+                  {!c.deliveredAt && c.totalPrice != null && " (not delivered)"}
                 </span>
               </li>
             ))}
