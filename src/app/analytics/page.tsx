@@ -254,6 +254,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             hint={`${a.changesTotal} of ${a.reviewTotal} reviews`}
           />
           <StatTile label="Open problems" value={count(a.openProblems)} tone={a.openProblems > 0 ? "alert" : undefined} hint="Reported and not solved yet" />
+          <StatTile label="Remakes" value={count(a.remakes)} hint="Requested in the last 6 months" />
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Changes requested per designer" sub="Share of reviews that asked the designer for changes (lower is better).">

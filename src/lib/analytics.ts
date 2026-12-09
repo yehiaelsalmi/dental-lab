@@ -233,6 +233,7 @@ export async function getAnalytics(period: Period = "month") {
     .map(([status, count]) => ({ status, label: findStatus(statuses, status).label, count }))
     .sort((a, b) => b.count - a.count);
   const openProblems = await prisma.caseProblem.count({ where: { solvedAt: null } });
+  const remakes = await prisma.caseRemake.count({ where: { createdAt: { gte: monthStart(shift(current, -5)) } } });
   const reviewTotal = reviews.length;
   const changesTotal = reviews.filter((r) => r.decision === "CHANGES_REQUESTED").length;
 
@@ -328,6 +329,7 @@ export async function getAnalytics(period: Period = "month") {
     designerQuality,
     problemsByStatus,
     openProblems,
+    remakes,
     reviewTotal,
     changesTotal,
     periodStart: monthLabel(months[0]),

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
+  RotateCcw,
   FolderOpen,
   FileText,
   CheckCircle2,
@@ -88,6 +89,7 @@ import {
   removeCaseAdjustmentAction,
   deleteCaseFileAction,
   deleteCaseMediaAction,
+  requestRemakeAction,
 } from "./actions";
 
 import { formatDate, formatDateTime } from "@/lib/dates";
@@ -96,10 +98,10 @@ export default async function CaseDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; used?: string }>;
+  searchParams: Promise<{ error?: string; used?: string; remade?: string }>;
 }) {
   const { id } = await params;
-  const { error, used } = await searchParams;
+  const { error, used, remade } = await searchParams;
   const access = await requireAccess();
   const userId = access.userId;
   const lab = await getLabSettings();
@@ -123,6 +125,7 @@ export default async function CaseDetailPage({
       materials: { orderBy: { createdAt: "asc" }, include: { material: true, metalType: true } },
       units: { orderBy: { createdAt: "asc" } },
       media: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
+      remakes: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
       files: {
         where: { deletedAt: null },
         orderBy: { createdAt: "asc" },
@@ -231,6 +234,11 @@ export default async function CaseDetailPage({
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <StatusBadge status={status} />
+              {caseRecord.remakes.length > 0 && (
+                <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                  Remake{caseRecord.remakes.length > 1 ? ` ×${caseRecord.remakes.length}` : ""}
+                </span>
+              )}
               {caseRecord.fullArch && (
                 <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">
                   Full arch
@@ -288,6 +296,9 @@ export default async function CaseDetailPage({
 
       {error && (
         <p className="mb-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+      )}
+      {remade && (
+        <p className="mb-6 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">Remake requested: the case was sent back.</p>
       )}
 
       <section className="mb-6 overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
@@ -1009,6 +1020,89 @@ export default async function CaseDetailPage({
               Submit for review
             </PendingSubmitButton>
             </form>
+          )}
+        </section>
+      )}
+
+      {(can(access, "case.remake") || caseRecord.remakes.length > 0) && (
+        <section className="mb-6 rounded-xl border border-rose-200 bg-white p-5">
+          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <RotateCcw size={15} className="text-rose-600" />
+            Remake
+            {caseRecord.remakes.length > 0 && (
+              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">{caseRecord.remakes.length}</span>
+            )}
+          </h2>
+          {caseRecord.remakes.length > 0 && (
+            <ul className="mb-3 flex flex-col divide-y divide-slate-100 text-sm">
+              {caseRecord.remakes.map((r) => (
+                <li key={r.id} className="py-2">
+                  <p className="whitespace-pre-wrap break-words text-slate-800">{r.reason}</p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {r.createdBy?.name ?? "Someone"} · {formatDateTime(r.createdAt)} · {label(r.fromStatus)} → {label(r.toStatus)} ·{" "}
+                    {r.fee ? <span className="font-medium text-slate-600">remake fee {formatEGP(r.fee)}</span> : "no fee"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {can(access, "case.remake") && (
+            <details className="group">
+              <summary className="cursor-pointer select-none text-sm font-medium text-rose-700 hover:text-rose-800">Request a remake</summary>
+              <form action={requestRemakeAction} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input type="hidden" name="caseId" value={caseRecord.id} />
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700 sm:col-span-2">
+                  Why is a remake needed?
+                  <textarea
+                    name="reason"
+                    required
+                    rows={2}
+                    maxLength={500}
+                    placeholder="e.g. Doesn't fit, shade wrong, broken"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                  Send the case back to
+                  <select
+                    name="toStatus"
+                    required
+                    defaultValue={allStatuses.some((s) => s.key === "REDESIGN" && !s.hidden) ? "REDESIGN" : "READY_FOR_DESIGN"}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                  >
+                    {allStatuses
+                      .filter((s) => !s.hidden && s.key !== "DELIVERED" && s.key !== "COMPLETED")
+                      .map((s) => (
+                        <option key={s.key} value={s.key}>
+                          {s.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <div className="flex flex-col gap-1.5 text-sm text-slate-700">
+                  <label className="flex items-center gap-2 font-medium">
+                    <input type="checkbox" name="chargeFee" className="h-4 w-4 accent-rose-600" />
+                    Charge the doctor a remake fee
+                  </label>
+                  <input
+                    name="fee"
+                    inputMode="decimal"
+                    placeholder="Remake fee (EGP)"
+                    aria-label="Remake fee (EGP)"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                  />
+                  <span className="text-xs text-slate-500">Left unticked, the remake is free. The fee shows on the invoice as an extra fee.</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <ConfirmSubmitButton
+                    message="Request a remake and send the case back?"
+                    className="rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-700"
+                  >
+                    Request remake
+                  </ConfirmSubmitButton>
+                </div>
+              </form>
+            </details>
           )}
         </section>
       )}

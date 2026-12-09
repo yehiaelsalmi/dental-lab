@@ -27,6 +27,7 @@ import {
   startDesign,
   submitForReview,
   reviewCase,
+  requestRemake,
 } from "../actions";
 import type { ApprovalRoute } from "@/lib/constants";
 import { revalidatePath } from "next/cache";
@@ -187,4 +188,8 @@ export async function deleteCaseMediaAction(formData: FormData) {
     await removeMediaFile(media.id, media.ext).catch(() => {});
   }
   revalidatePath(`/cases/${caseId}`);
+}
+
+export async function requestRemakeAction(formData: FormData) {
+  await requestRemake(formData.get("caseId") as string, formData);
 }

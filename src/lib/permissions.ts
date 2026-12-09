@@ -27,6 +27,7 @@ export const PERMISSIONS = [
   { key: "case.deleteFiles", group: "Cases", label: "Delete files from a case (moves them to Drive's trash)" },
   { key: "case.upload", group: "Cases", label: "Upload files to a case at any time, choosing the Drive subfolder" },
   { key: "case.media", group: "Cases", label: "Add photos and voice notes to a case (kept in the system, not in Drive)" },
+  { key: "case.remake", group: "Cases", label: "Request a remake (send the case back, with or without a remake fee)" },
 
   { key: "money.viewAll", group: "Money", label: "See all prices, fees and profit" },
   { key: "money.viewOwn", group: "Money", label: "See their own earnings" },

@@ -59,6 +59,7 @@ export default async function CasesPage({
       doctor: true,
       ceramist: { select: { id: true, name: true } },
       problems: { where: { solvedAt: null }, select: { id: true } },
+      _count: { select: { remakes: true } },
       materials: { orderBy: { createdAt: "asc" }, select: { units: true, materialId: true, material: { select: { name: true } } } },
     },
     orderBy: { createdAt: "desc" },
@@ -426,6 +427,7 @@ export default async function CasesPage({
               {c.needsPhotogrammetry && <PhotogrammetryTag done={!!c.photogrammetryDoneAt} />}
               {c.problems.length > 0 && <ProblemTag count={c.problems.length} />}
               {c.fullArch && <FullArchTag />}
+                    {c._count.remakes > 0 && <RemakeTag count={c._count.remakes} />}
                 <p className="mt-2 text-xs text-slate-400">
                   {showCeramist ? `Ceramist: ${c.ceramist?.name ?? "none yet"}` : (isBeforeIbar(c) ? c.firstDesigner : c.assignedDesigner)?.name ?? "Unassigned"}
                   {c.dueDate
@@ -487,6 +489,7 @@ export default async function CasesPage({
                     )}
                     {c.problems.length > 0 && <ProblemTag count={c.problems.length} />}
                     {c.fullArch && <FullArchTag />}
+                    {c._count.remakes > 0 && <RemakeTag count={c._count.remakes} />}
                   </td>
                   <td className="px-5 py-4 text-slate-500">
                   {c.doctor.name}
@@ -567,6 +570,14 @@ function UnitsCell({ upper, lower }: { upper: number | null; lower: number | nul
         {lower ? `L${lower}` : ""}
       </span>
     </>
+  );
+}
+
+function RemakeTag({ count }: { count: number }) {
+  return (
+    <span className="mt-1.5 flex w-fit items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
+      Remake{count > 1 ? ` ×${count}` : ""}
+    </span>
   );
 }
 

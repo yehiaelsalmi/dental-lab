@@ -1285,3 +1285,45 @@ async function saveDoctorContact(doctorId: string, formData: FormData) {
     data: { phone, address: address ?? doctor.address },
   });
 }
+
+// The Lab Leader asks for a remake at any point: the case goes back to the
+// chosen status with the reason recorded, and optionally a remake fee is added
+// to the doctor's price (an extra fee, so it shows on the invoice). A
+// delivered case keeps its delivery month for the money already counted.
+export async function requestRemake(caseId: string, formData: FormData) {
+  const session = await requirePermission("case.remake");
+  try {
+    const caseRecord = await requireVisibleCase(session, caseId);
+    const reason = String(formData.get("reason") ?? "").trim().slice(0, 500);
+    if (!reason) throw new Error("Write why the case needs a remake.");
+    const toStatus = String(formData.get("toStatus") ?? "");
+    const statuses = await getStatuses();
+    if (!statuses.some((s) => s.key === toStatus) || toStatus === "DELIVERED" || toStatus === "COMPLETED") {
+      throw new Error("Pick the status the case goes back to.");
+    }
+    let fee: number | null = null;
+    if (formData.get("chargeFee") === "on") {
+      fee = Number(String(formData.get("fee") ?? "").replace(/,/g, ""));
+      if (!Number.isFinite(fee) || fee <= 0) throw new Error("Enter the remake fee (more than 0), or untick it.");
+    }
+
+    await prisma.caseRemake.create({
+      data: { caseId, reason, fromStatus: caseRecord.status, toStatus, fee, createdById: session.userId },
+    });
+    if (fee) {
+      await prisma.caseAdjustment.create({
+        data: { caseId, kind: "FEE", amount: fee, reason: `Remake fee: ${reason}`.slice(0, 120), createdById: session.userId },
+      });
+      await syncCaseTotals(caseId);
+    }
+    if (toStatus !== caseRecord.status) {
+      await prisma.case.update({ where: { id: caseId }, data: { status: toStatus } });
+      await notifyStatusWatchers(caseId, caseRecord.patientName, toStatus, session.userId);
+    }
+  } catch (error) {
+    redirect(`/cases/${caseId}?error=${encodeURIComponent(errorMessage(error))}`);
+  }
+  revalidatePath(`/cases/${caseId}`);
+  revalidatePath("/cases");
+  redirect(`/cases/${caseId}?remade=1`);
+}

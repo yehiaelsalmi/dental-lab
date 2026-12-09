@@ -53,6 +53,7 @@ model User {
   printsRecorded         PrintRecord[]       @relation("PrintsRecorded")
   inventoryMovements     InventoryMovement[] @relation("InventoryMovements")
   caseMediaAdded         CaseMedia[]         @relation("CaseMediaAdded")
+  remakesRequested       CaseRemake[]        @relation("RemakesRequested")
 }
 
 model Doctor {
@@ -223,6 +224,7 @@ model Case {
   inventoryUses InventoryMovement[]
   media         CaseMedia[]
   statusChanges CaseStatusChange[]
+  remakes       CaseRemake[]
 }
 
 model CaseUnit {
@@ -667,4 +669,21 @@ model CaseStatusChange {
 
   @@index([caseId])
   @@index([changedAt])
+}
+
+// A remake the Lab Leader asked for: the case went back to an earlier status,
+// with or without a remake fee to the doctor (added as an extra fee).
+model CaseRemake {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  reason      String
+  fromStatus  String
+  toStatus    String
+  fee         Float?
+  createdById String?
+  createdBy   User?    @relation("RemakesRequested", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([caseId])
 }
