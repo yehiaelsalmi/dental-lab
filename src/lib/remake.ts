@@ -14,7 +14,7 @@ export function remakePeople(c: {
   ceramistFee: number | null;
   photogrammetryDoneBy: Who;
   photogrammetryCost: number | null;
-  assignments: { roleId: string; fee: number | null; user: { id: string; name: string }; role: { name: string } }[];
+  assignments: { roleId: string; fee: number | null; user: { id: string; name: string }; role: { name: string; key: string | null } }[];
 }): RemakePerson[] {
   const people: RemakePerson[] = [];
   const add = (key: string, who: Who, work: string, fee: number | null) => {
@@ -23,8 +23,11 @@ export function remakePeople(c: {
   add("first", c.firstDesigner, "Design before ibar", c.firstDesignerFee);
   add("designer", c.assignedDesigner, c.ibarDesignerId ? "Design after ibar" : "Design", c.designerFee);
   add("ceramist", c.ceramist, "Stain & glaze", c.ceramistFee);
-  add("photo", c.photogrammetryDoneBy, "Photogrammetry", c.photogrammetryCost);
-  for (const a of c.assignments) add(`role:${a.roleId}`, a.user, a.role.name, a.fee);
+  // The photogrammetry fee belongs to the person in the Photogrammetry role.
+  for (const a of c.assignments) {
+    const fee = a.role.key === "PHOTOGRAMMETRY" ? (a.fee ?? 0) + (c.photogrammetryCost ?? 0) : a.fee;
+    add(`role:${a.roleId}`, a.user, a.role.name, fee);
+  }
   return people;
 }
 

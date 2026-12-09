@@ -48,7 +48,7 @@ import {
   type ReviewDecision,
 } from "@/lib/constants";
 import { ceramistFeeFor, computeCasePricing, designerFeeFor, ibarFeeFor, matchingFeeFor, millingFeeFor } from "@/lib/pricing";
-import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY } from "@/lib/permissions";
+import { IBAR_ROLE_KEY, MATCHING_ROLE_KEY, MILLING_ROLE_KEY, PHOTOGRAMMETRY_ROLE_KEY } from "@/lib/permissions";
 import { remakePeople, remakeShare } from "@/lib/remake";
 import {
   linesKey,
@@ -942,6 +942,13 @@ export async function markPhotogrammetryDone(caseId: string, formData: FormData)
       where: { id: caseId },
       data: { photogrammetryDoneAt: new Date(), photogrammetryDoneById: session.userId },
     });
+    // Done by the photogrammetry person themselves: they're assigned (and earn
+    // the photogrammetry fee) if nobody is yet.
+    const me = await prisma.user.findUnique({ where: { id: session.userId }, include: { role: true } });
+    if (me?.role.key === PHOTOGRAMMETRY_ROLE_KEY) {
+      const assigned = await prisma.caseAssignment.findUnique({ where: { caseId_roleId: { caseId, roleId: me.roleId } } });
+      if (!assigned) await prisma.caseAssignment.create({ data: { caseId, roleId: me.roleId, userId: me.id } });
+    }
     await notifyPhotogrammetryDone(caseId, caseRecord.patientName, session.userId);
   } catch (error) {
     redirect(`/cases/${caseId}?error=${encodeURIComponent(errorMessage(error))}`);

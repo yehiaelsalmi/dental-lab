@@ -1,3 +1,4 @@
+import { PHOTOGRAMMETRY_ROLE_KEY } from "@/lib/permissions";
 export type EarningItem = { label: string; amount: number | null; done: boolean };
 
 type EarningFields = {
@@ -14,7 +15,7 @@ type EarningFields = {
   ceramistFee: number | null;
   photogrammetryDoneById: string | null;
   photogrammetryCost: number | null;
-  assignments?: { userId: string; fee: number | null; role: { name: string } }[];
+  assignments?: { userId: string; fee: number | null; role: { name: string; key?: string | null } }[];
   // Extra pay, e.g. paid again for a remake.
   extraEarnings?: { userId: string; label: string; amount: number }[];
 };
@@ -36,12 +37,13 @@ export function earningsOnCase(c: EarningFields, userId: string): EarningItem[] 
   if (c.ceramistId === userId) {
     items.push({ label: "Stain & glaze", amount: c.ceramistFee, done });
   }
-  if (c.photogrammetryDoneById === userId) {
-    items.push({ label: "Photogrammetry", amount: c.photogrammetryCost, done });
-  }
+  // The photogrammetry fee goes to the person assigned in the Photogrammetry
+  // role (not to whoever clicked "Photogrammetry done").
   for (const a of c.assignments ?? []) {
     if (a.userId === userId) {
-      items.push({ label: a.role.name, amount: a.fee, done });
+      const photo = a.role.key === PHOTOGRAMMETRY_ROLE_KEY;
+      const amount = photo ? (a.fee ?? 0) + (c.photogrammetryCost ?? 0) || null : a.fee;
+      items.push({ label: a.role.name, amount, done });
     }
   }
   for (const e of c.extraEarnings ?? []) {

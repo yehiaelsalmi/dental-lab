@@ -82,6 +82,8 @@ export const MATCHING_ROLE_KEY = "MATCHING";
 export const MILLING_ROLE_KEY = "MILLING";
 // The I-Bar designer role: its people earn each material's ibar fee per unit.
 export const IBAR_ROLE_KEY = "IBAR";
+// The Photogrammetry role: the person assigned earns the case's photogrammetry fee.
+export const PHOTOGRAMMETRY_ROLE_KEY = "PHOTOGRAMMETRY";
 
 export type RolePreset = {
   id: string;
