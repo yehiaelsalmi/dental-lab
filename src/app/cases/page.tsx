@@ -144,10 +144,13 @@ export default async function CasesPage({
   const alerts = new Map(
     sortedCases.map((c) => [c.id, getCaseAlert(c, now, { staleDays, dueSoonDays, pausedStatuses })]),
   );
-  const visibleCases = [
-    ...sortedCases.filter((c) => alerts.get(c.id)),
-    ...sortedCases.filter((c) => !alerts.get(c.id)),
-  ];
+  // Urgent ones (due dates, no progress) go on top; "No shade" is only marked
+  // and keeps its place in the chosen order.
+  const urgent = (id: string) => {
+    const label = alerts.get(id)?.label;
+    return !!label && label !== "No shade";
+  };
+  const visibleCases = [...sortedCases.filter((c) => urgent(c.id)), ...sortedCases.filter((c) => !urgent(c.id))];
   const alertCount = visibleCases.filter((c) => alerts.get(c.id)).length;
 
   const currentView = activeStatus ?? (statusParam === "ALL" ? "ALL" : null);
