@@ -7,6 +7,8 @@ import { requirePermission } from "@/lib/access";
 import { setSetting } from "@/lib/settings";
 import { LAB_SETTING_KEYS, parsePaymentMethods } from "@/lib/labSettings";
 import { MONEY_START_KEY } from "@/lib/moneyStart";
+import { LIVE_KEY_SETTING } from "@/lib/liveKey";
+import { randomBytes } from "node:crypto";
 import { currentMonthKey, isMonthKey } from "@/lib/overheads";
 
 const MAX_LOGO_BYTES = 1024 * 1024;
@@ -84,4 +86,11 @@ export async function setMoneyStartAction(formData: FormData) {
   }
   revalidatePath("/", "layout");
   redirect("/settings/lab?moneyStart=1#money-start");
+}
+
+// A new secret link for the lab TV's live board; the old link stops working.
+export async function newLiveLinkAction() {
+  await requirePermission("page.settings");
+  await setSetting(LIVE_KEY_SETTING, randomBytes(16).toString("hex"));
+  redirect("/settings/lab?liveLink=1#live-screen");
 }

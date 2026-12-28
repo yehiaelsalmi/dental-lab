@@ -39,7 +39,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const isLoggedIn = !!auth?.user;
       const { pathname } = request.nextUrl;
       // The privacy policy must be readable without an account (Google checks it).
-      const isPublic = pathname.startsWith("/login") || pathname === "/privacy";
+      // The live TV board checks its own secret link (or the signed-in user).
+      const isPublic = pathname.startsWith("/login") || pathname === "/privacy" || pathname === "/live";
       if (isPublic || isLoggedIn) return true;
       // Remember where the user was going (e.g. a case link from an email) so
       // they land there after signing in instead of on the case list.

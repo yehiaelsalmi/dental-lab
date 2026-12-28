@@ -5,7 +5,10 @@ import { getMoneyStartMonth } from "@/lib/moneyStart";
 import { getStatuses } from "@/lib/statuses";
 import { currentMonthKey, monthLabel } from "@/lib/overheads";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
-import { saveLabSettings, setMoneyStartAction } from "./actions";
+import { newLiveLinkAction, saveLabSettings, setMoneyStartAction } from "./actions";
+import { getSetting } from "@/lib/settings";
+import { LIVE_KEY_SETTING } from "@/lib/liveKey";
+import { CopyButton } from "@/components/CopyButton";
 
 const INPUT =
   "rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20";
@@ -13,10 +16,12 @@ const INPUT =
 export default async function LabSettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; saved?: string; moneyStart?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; moneyStart?: string; liveLink?: string }>;
 }) {
   await requirePermission("page.settings");
-  const { error, saved, moneyStart: moneyStartSaved } = await searchParams;
+  const { error, saved, moneyStart: moneyStartSaved, liveLink: liveLinkMade } = await searchParams;
+  const liveKey = await getSetting(LIVE_KEY_SETTING);
+  const liveUrl = liveKey ? `${(process.env.APP_URL || "").replace(/\/$/, "")}/live?key=${liveKey}` : null;
   const moneyStart = await getMoneyStartMonth();
   const nextMonth = (() => {
     const [y, m] = currentMonthKey().split("-").map(Number);
@@ -162,6 +167,30 @@ export default async function LabSettingsPage({
           Save settings
         </button>
       </form>
+
+      <section id="live-screen" className="mt-8 flex scroll-mt-6 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-5">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Live screen (lab TV)</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Open this link in the TV&apos;s browser: it shows the live delivery board without signing in. Keep it inside the lab;
+            making a new link stops the old one.
+          </p>
+        </div>
+        {liveLinkMade && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">New link made. Open it on the TV.</p>}
+        {liveUrl ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-800">{liveUrl}</code>
+            <CopyButton text={liveUrl} />
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">No TV link yet.</p>
+        )}
+        <form action={newLiveLinkAction}>
+          <button type="submit" className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            {liveUrl ? "Make a new link" : "Make the TV link"}
+          </button>
+        </form>
+      </section>
 
       <section id="money-start" className="mt-8 flex scroll-mt-6 flex-col gap-4 rounded-xl border border-amber-200 bg-white p-5">
         <div>
