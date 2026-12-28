@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Inbox, Search, X, TriangleAlert, Layers, Palette } from "lucide-react";
+import { Plus, Inbox, Search, X, TriangleAlert, Layers, Palette, Tv } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { can, caseVisibilityWhere, requireAccess } from "@/lib/access";
 import {
@@ -181,6 +181,18 @@ export default async function CasesPage({
                   : "All lab cases"}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {can(access, "page.live") && (
+          <a
+            href="/live"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
+          >
+            <Tv size={16} className="text-rose-600" />
+            Live screen
+          </a>
+        )}
         {can(access, "case.create") && (
           <Link
             href="/cases/new"
@@ -190,6 +202,7 @@ export default async function CasesPage({
             New Case
           </Link>
         )}
+        </div>
       </div>
 
       {error === "forbidden" && (
