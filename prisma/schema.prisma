@@ -55,6 +55,8 @@ model User {
   caseMediaAdded         CaseMedia[]         @relation("CaseMediaAdded")
   remakesRequested       CaseRemake[]        @relation("RemakesRequested")
   extraEarnings          CaseExtraEarning[]
+  delaysCaused           DueDateChange[]     @relation("DelaysCaused")
+  dueChangesMade         DueDateChange[]     @relation("DueChangesMade")
 }
 
 model Doctor {
@@ -227,6 +229,7 @@ model Case {
   statusChanges CaseStatusChange[]
   remakes       CaseRemake[]
   extraEarnings CaseExtraEarning[]
+  dueChanges    DueDateChange[]
 }
 
 model CaseUnit {
@@ -709,4 +712,26 @@ model CaseExtraEarning {
 
   @@index([caseId])
   @@index([userId])
+}
+
+// A due date moved later, with why and who caused the delay (for analytics).
+model DueDateChange {
+  id                String    @id @default(cuid())
+  caseId            String
+  case              Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  oldDue            DateTime?
+  newDue            DateTime
+  reason            String
+  // The case's status when it was extended.
+  status            String
+  // Who caused the delay: a person, or "Doctor" / "Lab" (no person).
+  responsibleUserId String?
+  responsibleUser   User?     @relation("DelaysCaused", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  responsibleLabel  String
+  createdById       String?
+  createdBy         User?     @relation("DueChangesMade", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime  @default(now())
+
+  @@index([caseId])
+  @@index([createdAt])
 }

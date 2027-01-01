@@ -178,6 +178,35 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </div>
       </Section>
 
+      <Section title="Delays" sub={`Due dates moved later (with the reason), ${a.windowLabel}, and who overdue cases are waiting on now.`}>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Card title="Delays by who caused them" sub={`${a.delays.total} due date${a.delays.total === 1 ? "" : "s"} moved later.`}>
+            <RankBars
+              empty="No due dates moved later."
+              items={a.delays.byPerson.map((d) => ({
+                key: d.key,
+                label: d.label,
+                value: d.count,
+                display: `${d.count} delay${d.count === 1 ? "" : "s"}`,
+                sub: d.days ? `+${d.days} days` : undefined,
+              }))}
+            />
+          </Card>
+          <Card title="Delays by status" sub="Where the case was when its due date was moved.">
+            <RankBars
+              empty="No due dates moved later."
+              items={a.delays.byStatus.map((d) => ({ key: d.status, label: d.label, value: d.count, display: count(d.count) }))}
+            />
+          </Card>
+          <Card title="Overdue now, waiting on" sub="Who each overdue case is waiting on right now.">
+            <RankBars
+              empty="No overdue cases."
+              items={a.delays.waitingOn.map((d) => ({ key: d.key, label: d.label, value: d.count, display: `${d.count} case${d.count === 1 ? "" : "s"}` }))}
+            />
+          </Card>
+        </div>
+      </Section>
+
       <Section title="Doctors">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card title="Top doctors" sub="By revenue, last 3 months.">

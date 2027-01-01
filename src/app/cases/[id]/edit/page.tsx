@@ -1,3 +1,4 @@
+import { delayOptions, responsibleFor } from "@/lib/delays";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Trash2 } from "lucide-react";
@@ -24,6 +25,10 @@ export default async function EditCasePage({
       where: { id },
       include: {
         ...VISIBILITY_INCLUDE,
+        assignments: { include: { user: { select: { id: true, name: true } }, role: { select: { key: true, name: true } } } },
+        firstDesigner: { select: { id: true, name: true } },
+        assignedDesigner: { select: { id: true, name: true } },
+        ceramist: { select: { id: true, name: true } },
         units: { orderBy: { createdAt: "asc" } },
         materials: { orderBy: { createdAt: "asc" } },
         fieldValues: true,
@@ -90,6 +95,42 @@ export default async function EditCasePage({
             unitCodes: caseRecord.units.map((u) => u.code),
           }}
         />
+
+        {caseRecord.dueDate && (
+          <fieldset className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
+            <legend className="px-1 text-sm font-semibold text-slate-900">Moving the due date later?</legend>
+            <p className="-mt-1 text-xs text-slate-500">
+              Only needed when you change the due date to a later day: say why, and who caused the delay. It&apos;s kept with the
+              case and counted in Analytics.
+            </p>
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+              Reason for the delay
+              <input
+                name="delayReason"
+                maxLength={300}
+                placeholder="e.g. Waiting for the doctor's approval, milling machine down"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+              Delay caused by
+              <select
+                name="delayBy"
+                defaultValue={(() => {
+                  const who = responsibleFor(caseRecord, caseRecord.status);
+                  return who ? `user:${who.id}` : "LAB";
+                })()}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+              >
+                {delayOptions(caseRecord).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        )}
 
         <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
           Notes

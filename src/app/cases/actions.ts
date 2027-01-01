@@ -992,6 +992,21 @@ export async function updateCase(formData: FormData) {
 
   try {
     const previous = await requireVisibleCase(session, caseId);
+    // Moving the due date later is a delay: it needs a reason and who caused it.
+    const newDue = data.dueDate ? new Date(data.dueDate) : null;
+    const extended = !!previous.dueDate && !!newDue && newDue.getTime() > previous.dueDate.getTime();
+    let delay: { reason: string; userId: string | null; label: string } | null = null;
+    if (extended) {
+      const reason = String(formData.get("delayReason") ?? "").trim().slice(0, 300);
+      if (!reason) throw new Error("You moved the due date later: write the reason for the delay.");
+      const by = String(formData.get("delayBy") ?? "LAB");
+      if (by.startsWith("user:")) {
+        const person = await prisma.user.findUnique({ where: { id: by.slice(5) }, select: { id: true, name: true } });
+        delay = { reason, userId: person?.id ?? null, label: person?.name ?? "Lab / other" };
+      } else {
+        delay = { reason, userId: null, label: by === "DOCTOR" ? "The doctor" : "Lab / other" };
+      }
+    }
     const previousLines = await prisma.caseMaterial.findMany({ where: { caseId } });
     const units = parseUnits(formData);
     const lineInputs = parseLineInputs(formData);
@@ -1103,6 +1118,20 @@ export async function updateCase(formData: FormData) {
 
     await saveFieldValues(caseId, fieldValues);
     if (pricingChanged) await refreshCaseRoleFees(caseId);
+    if (delay) {
+      await prisma.dueDateChange.create({
+        data: {
+          caseId,
+          oldDue: previous.dueDate,
+          newDue: newDue!,
+          reason: delay.reason,
+          status: previous.status,
+          responsibleUserId: delay.userId,
+          responsibleLabel: delay.label,
+          createdById: session.userId,
+        },
+      });
+    }
 
     if (data.needsPhotogrammetry && !previous.needsPhotogrammetry) {
       await notifyPhotogrammetryNeeded(caseId, data.patientName);

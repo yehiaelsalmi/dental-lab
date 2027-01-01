@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { STATUS_COLORS, findStatus, getStatuses } from "@/lib/statuses";
 import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
 import { getCaseAlert } from "@/lib/caseAlerts";
+import { responsibleFor } from "@/lib/delays";
 import { getLabSettings } from "@/lib/labSettings";
 import { isBeforeIbar } from "@/lib/caseFlow";
 
@@ -60,6 +61,7 @@ export default async function CasesPage({
       ceramist: { select: { id: true, name: true } },
       problems: { where: { solvedAt: null }, select: { id: true } },
       _count: { select: { remakes: true } },
+      assignments: { include: { user: { select: { id: true, name: true } }, role: { select: { key: true, name: true } } } },
       materials: { orderBy: { createdAt: "asc" }, select: { units: true, materialId: true, material: { select: { name: true } } } },
     },
     orderBy: { createdAt: "desc" },
@@ -146,6 +148,12 @@ export default async function CasesPage({
   );
   // Urgent ones (due dates, no progress) go on top; "No shade" is only marked
   // and keeps its place in the chosen order.
+  // Overdue: which status it's stuck in and who it's waiting on.
+  const stuckText = (c: (typeof cases)[number]) => {
+    const info = findStatus(allStatuses, c.status);
+    const who = responsibleFor(c, c.status, info.label);
+    return `in ${info.label} · ${who ? `waiting on ${who.name}` : "waiting on the lab"}`;
+  };
   const urgent = (id: string) => {
     const label = alerts.get(id)?.label;
     return !!label && label !== "No shade";
@@ -424,6 +432,7 @@ export default async function CasesPage({
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-rose-700">
                     <TriangleAlert size={13} />
                     {alert.label}
+                    {alert.label === "Overdue" && <span className="font-normal"> · {stuckText(c)}</span>}
                   </p>
                 )}
                 <div className="flex items-start justify-between gap-3">
@@ -502,6 +511,9 @@ export default async function CasesPage({
                         <TriangleAlert size={12} />
                         {alert.label}
                       </p>
+                    )}
+                    {alert?.label === "Overdue" && (
+                      <p className="mt-0.5 text-xs text-rose-600">{stuckText(c)}</p>
                     )}
                     {c.problems.length > 0 && <ProblemTag count={c.problems.length} />}
                     {c.fullArch && <FullArchTag />}

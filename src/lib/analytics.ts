@@ -6,6 +6,7 @@ import { findStatus, getAllStatuses } from "@/lib/statuses";
 import { getMoneyStartMonth } from "@/lib/moneyStart";
 import { getLabSettings } from "@/lib/labSettings";
 import { formatDate } from "@/lib/dates";
+import { responsibleFor } from "@/lib/delays";
 
 export const PERIODS = ["day", "week", "month", "year"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -308,9 +309,49 @@ export async function getAnalytics(period: Period = "month") {
     perBlock: finishedBlocks.length ? finishedBlocks.reduce((s, f) => s + f.unitsMilled, 0) / finishedBlocks.length : null,
   };
 
+  // ---- Delays: due dates moved later (over the chart window), and who the
+  // overdue cases are waiting on right now.
+  const changes = await prisma.dueDateChange.findMany({ where: { createdAt: { gte: seriesFrom } } });
+  const delayBy = new Map<string, { label: string; count: number; days: number }>();
+  const delayStatus = new Map<string, number>();
+  for (const d of changes) {
+    const k = d.responsibleUserId ?? d.responsibleLabel;
+    const row = delayBy.get(k) ?? { label: d.responsibleLabel, count: 0, days: 0 };
+    row.count += 1;
+    if (d.oldDue) row.days += Math.max(0, Math.round((d.newDue.getTime() - d.oldDue.getTime()) / DAY));
+    delayBy.set(k, row);
+    delayStatus.set(d.status, (delayStatus.get(d.status) ?? 0) + 1);
+  }
+  const overdueCases = await prisma.case.findMany({
+    where: { id: { in: overdue.map((c) => c.id) } },
+    include: {
+      firstDesigner: { select: { id: true, name: true } },
+      assignedDesigner: { select: { id: true, name: true } },
+      ceramist: { select: { id: true, name: true } },
+      assignments: { include: { user: { select: { id: true, name: true } }, role: { select: { key: true, name: true } } } },
+    },
+  });
+  const waiting = new Map<string, { label: string; count: number }>();
+  for (const c of overdueCases) {
+    const who = responsibleFor(c, c.status, findStatus(statuses, c.status).label);
+    const k = who?.id ?? "LAB";
+    const row = waiting.get(k) ?? { label: who?.name ?? "The lab (e.g. waiting for review)", count: 0 };
+    row.count += 1;
+    waiting.set(k, row);
+  }
+  const delays = {
+    total: changes.length,
+    byPerson: [...delayBy.entries()].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.count - a.count || b.days - a.days),
+    byStatus: [...delayStatus.entries()]
+      .map(([status, count]) => ({ status, label: findStatus(statuses, status).label, count }))
+      .sort((a, b) => b.count - a.count),
+    waitingOn: [...waiting.entries()].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.count - a.count),
+  };
+
   return {
     period,
     series,
+    delays,
     blocks,
     team,
     materials,

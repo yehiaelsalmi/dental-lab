@@ -44,6 +44,7 @@ import { DateField } from "@/components/DateField";
 import { StockPicker } from "@/components/StockPicker";
 import { RemakeForm } from "@/components/RemakeForm";
 import { remakePeople } from "@/lib/remake";
+import { responsibleFor } from "@/lib/delays";
 import { undoUse, useForCase } from "@/app/inventory/actions";
 import { ADJUSTMENT_KINDS, type AdjustmentKind } from "@/lib/adjustments";
 import { CASE_SUBFOLDERS, uploadSubfolder, type CaseSubfolder } from "@/lib/caseFolders";
@@ -130,6 +131,7 @@ export default async function CaseDetailPage({
       media: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
       remakes: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
       extraEarnings: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true } } } },
+      dueChanges: { orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } },
       files: {
         where: { deletedAt: null },
         orderBy: { createdAt: "asc" },
@@ -296,6 +298,42 @@ export default async function CaseDetailPage({
           />
           <Fact label="Entered" value={formatDate(caseRecord.entryDate)} />
         </dl>
+        {!caseRecord.deliveredAt && !lab.pausedStatuses.includes(status) && isPastDue(caseRecord.dueDate) && (
+          <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            Overdue: in <span className="font-semibold">{label(status)}</span>,{" "}
+            {(() => {
+              const who = responsibleFor(caseRecord, status, label(status));
+              return who ? (
+                <>
+                  waiting on <span className="font-semibold">{who.name}</span>
+                </>
+              ) : (
+                "waiting on the lab"
+              );
+            })()}
+            . To give it a new due date, use Edit (it asks why).
+          </p>
+        )}
+        {caseRecord.dueChanges.length > 0 && (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-800">
+              Due date moved {caseRecord.dueChanges.length} time{caseRecord.dueChanges.length === 1 ? "" : "s"}
+            </summary>
+            <ul className="mt-2 flex flex-col divide-y divide-slate-100">
+              {caseRecord.dueChanges.map((d) => (
+                <li key={d.id} className="py-1.5">
+                  <p className="text-slate-800">
+                    {d.oldDue ? formatDate(d.oldDue) : "-"} → {formatDate(d.newDue)} · <span className="font-medium">{d.responsibleLabel}</span> ·{" "}
+                    {label(d.status)}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {d.reason} · {d.createdBy?.name ?? "Someone"}, {formatDateTime(d.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
       {error && (
